@@ -4,8 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
-    <meta name="build" content="20261229-0623" />
-    <!-- build:20261229-0623 -->
+    <meta name="build" content="20261229-0639" />
+    <!-- build:20261229-0639 -->
     <meta name="theme-color" content="#070b1e" />
     <!-- Web App (PWA)：Safari「加入主畫面」全螢幕開啟 -->
     <meta name="mobile-web-app-capable" content="yes" />
@@ -654,6 +654,111 @@ const DECKS = [
       { ko: "공부하다", rr: "gongbuhada", pos: "동사", zh: "溫書、學習" }, { ko: "일하다", rr: "ilhada", pos: "동사", zh: "工作" },
     ],
   },
+  {
+    id: "transport", title: "交通", titleKo: "교통", words: [
+      { ko: "버스", rr: "beoseu", pos: "명사", zh: "巴士" }, { ko: "택시", rr: "taeksi", pos: "명사", zh: "的士" },
+      { ko: "기차", rr: "gicha", pos: "명사", zh: "火車" }, { ko: "비행기", rr: "bihaenggi", pos: "명사", zh: "飛機" },
+      { ko: "자전거", rr: "jajeongeo", pos: "명사", zh: "單車" }, { ko: "자동차", rr: "jadongcha", pos: "명사", zh: "汽車" },
+      { ko: "배", rr: "bae", pos: "명사", zh: "船" }, { ko: "역", rr: "yeok", pos: "명사", zh: "車站" },
+      { ko: "공항", rr: "gonghang", pos: "명사", zh: "機場" }, { ko: "길", rr: "gil", pos: "명사", zh: "路" },
+      { ko: "다리", rr: "dari", pos: "명사", zh: "橋" }, { ko: "지도", rr: "jido", pos: "명사", zh: "地圖" },
+    ],
+  },
+  {
+    id: "shopping", title: "購物", titleKo: "쇼핑", words: [
+      { ko: "돈", rr: "don", pos: "명사", zh: "錢" }, { ko: "가격", rr: "gagyeok", pos: "명사", zh: "價格、價錢" },
+      { ko: "가방", rr: "gabang", pos: "명사", zh: "袋、書包" }, { ko: "옷", rr: "ot", pos: "명사", zh: "衫" },
+      { ko: "신발", rr: "sinbal", pos: "명사", zh: "鞋" }, { ko: "모자", rr: "moja", pos: "명사", zh: "帽" },
+      { ko: "선물", rr: "seonmul", pos: "명사", zh: "禮物" }, { ko: "카드", rr: "kadeu", pos: "명사", zh: "卡（信用卡等）" },
+      { ko: "현금", rr: "hyeongeum", pos: "명사", zh: "現金" }, { ko: "할인", rr: "harin", pos: "명사", zh: "折扣" },
+      { ko: "영수증", rr: "yeongsujeung", pos: "명사", zh: "收據" }, { ko: "크기", rr: "keugi", pos: "명사", zh: "大小、尺寸" },
+    ],
+  },
+  {
+    id: "body", title: "身體健康", titleKo: "몸", words: [
+      { ko: "머리", rr: "meori", pos: "명사", zh: "頭" }, { ko: "눈", rr: "nun", pos: "명사", zh: "眼" },
+      { ko: "코", rr: "ko", pos: "명사", zh: "鼻" }, { ko: "입", rr: "ip", pos: "명사", zh: "口、嘴" },
+      { ko: "귀", rr: "gwi", pos: "명사", zh: "耳仔" }, { ko: "손", rr: "son", pos: "명사", zh: "手" },
+      { ko: "발", rr: "bal", pos: "명사", zh: "腳" }, { ko: "다리", rr: "dari", pos: "명사", zh: "腿" },
+      { ko: "배", rr: "bae", pos: "명사", zh: "肚" }, { ko: "약", rr: "yak", pos: "명사", zh: "藥" },
+      { ko: "감기", rr: "gamgi", pos: "명사", zh: "感冒、傷風" }, { ko: "아프다", rr: "apeuda", pos: "형용사", zh: "痛；唔舒服" },
+    ],
+  },
+  {
+    id: "school", title: "學校學習", titleKo: "학교", words: [
+      { ko: "책", rr: "chaek", pos: "명사", zh: "書" }, { ko: "공책", rr: "gongchaek", pos: "명사", zh: "練習簿、筆記簿" },
+      { ko: "연필", rr: "yeonpil", pos: "명사", zh: "鉛筆" }, { ko: "지우개", rr: "jiugae", pos: "명사", zh: "擦膠" },
+      { ko: "가위", rr: "gawi", pos: "명사", zh: "鉸剪" }, { ko: "숙제", rr: "sukje", pos: "명사", zh: "功課" },
+      { ko: "시험", rr: "siheom", pos: "명사", zh: "考試" }, { ko: "질문", rr: "jilmun", pos: "명사", zh: "問題" },
+      { ko: "대답", rr: "daedap", pos: "명사", zh: "答案、回答" }, { ko: "수업", rr: "sueop", pos: "명사", zh: "課堂" },
+      { ko: "방학", rr: "banghak", pos: "명사", zh: "學校假期" }, { ko: "단어", rr: "daneo", pos: "명사", zh: "單詞、生字" },
+    ],
+  },
+  {
+    id: "home2", title: "家居日常", titleKo: "집", words: [
+      { ko: "전화", rr: "jeonhwa", pos: "명사", zh: "電話" }, { ko: "컴퓨터", rr: "keompyuteo", pos: "명사", zh: "電腦" },
+      { ko: "휴대폰", rr: "hyudaepon", pos: "명사", zh: "手機" }, { ko: "텔레비전", rr: "tellebijeon", pos: "명사", zh: "電視" },
+      { ko: "냉장고", rr: "naengjanggo", pos: "명사", zh: "雪櫃" }, { ko: "세탁기", rr: "setakgi", pos: "명사", zh: "洗衣機" },
+      { ko: "문", rr: "mun", pos: "명사", zh: "門" }, { ko: "창문", rr: "changmun", pos: "명사", zh: "窗" },
+      { ko: "침대", rr: "chimdae", pos: "명사", zh: "床" }, { ko: "의자", rr: "uija", pos: "명사", zh: "櫈" },
+      { ko: "책상", rr: "chaeksang", pos: "명사", zh: "書枱" }, { ko: "열쇠", rr: "yeolsoe", pos: "명사", zh: "鎖匙" },
+    ],
+  },
+  {
+    id: "people", title: "人物關係", titleKo: "사람", words: [
+      { ko: "가족", rr: "gajok", pos: "명사", zh: "家人" }, { ko: "아버지", rr: "abeoji", pos: "명사", zh: "爸爸" },
+      { ko: "어머니", rr: "eomeoni", pos: "명사", zh: "媽媽" }, { ko: "형", rr: "hyeong", pos: "명사", zh: "哥哥（男對男稱呼）" },
+      { ko: "누나", rr: "nuna", pos: "명사", zh: "家姐（男對女稱呼）" }, { ko: "오빠", rr: "oppa", pos: "명사", zh: "哥哥（女對男稱呼）" },
+      { ko: "언니", rr: "eonni", pos: "명사", zh: "家姐（女對女稱呼）" }, { ko: "동생", rr: "dongsaeng", pos: "명사", zh: "細佬、細妹" },
+      { ko: "아기", rr: "agi", pos: "명사", zh: "嬰兒" }, { ko: "할머니", rr: "halmeoni", pos: "명사", zh: "嫲嫲、婆婆" },
+      { ko: "할아버지", rr: "harabeoji", pos: "명사", zh: "爺爺、公公" }, { ko: "사람", rr: "saram", pos: "명사", zh: "人" },
+    ],
+  },
+  {
+    id: "nature", title: "自然天氣", titleKo: "자연", words: [
+      { ko: "날씨", rr: "nalssi", pos: "명사", zh: "天氣" }, { ko: "비", rr: "bi", pos: "명사", zh: "雨" },
+      { ko: "눈", rr: "nun", pos: "명사", zh: "雪" }, { ko: "바람", rr: "baram", pos: "명사", zh: "風" },
+      { ko: "구름", rr: "gureum", pos: "명사", zh: "雲" }, { ko: "해", rr: "hae", pos: "명사", zh: "太陽" },
+      { ko: "달", rr: "dal", pos: "명사", zh: "月亮" }, { ko: "별", rr: "byeol", pos: "명사", zh: "星" },
+      { ko: "바다", rr: "bada", pos: "명사", zh: "海" }, { ko: "산", rr: "san", pos: "명사", zh: "山" },
+      { ko: "강", rr: "gang", pos: "명사", zh: "河、江" }, { ko: "꽃", rr: "kkot", pos: "명사", zh: "花" },
+    ],
+  },
+  {
+    id: "verbs2", title: "進階動詞", titleKo: "동사 2", words: [
+      { ko: "만들다", rr: "mandeulda", pos: "동사", zh: "整、製造" }, { ko: "열다", rr: "yeolda", pos: "동사", zh: "開" },
+      { ko: "닫다", rr: "datda", pos: "동사", zh: "閂" }, { ko: "입다", rr: "ipda", pos: "동사", zh: "著（衫）" },
+      { ko: "신다", rr: "sinda", pos: "동사", zh: "著（鞋）" }, { ko: "씻다", rr: "ssitda", pos: "동사", zh: "洗" },
+      { ko: "자다", rr: "jada", pos: "동사", zh: "瞓覺" }, { ko: "일어나다", rr: "ireonada", pos: "동사", zh: "起身" },
+      { ko: "걷다", rr: "geotda", pos: "동사", zh: "行路" }, { ko: "달리다", rr: "dallida", pos: "동사", zh: "跑" },
+      { ko: "웃다", rr: "utda", pos: "동사", zh: "笑" }, { ko: "울다", rr: "ulda", pos: "동사", zh: "喊（哭）" },
+    ],
+  },
+  {
+    id: "drama", title: "韓劇常用詞", titleKo: "드라마", words: [
+      { ko: "사랑", rr: "sarang", pos: "명사", zh: "愛" }, { ko: "약속", rr: "yaksok", pos: "명사", zh: "約定、承諾" },
+      { ko: "비밀", rr: "bimil", pos: "명사", zh: "秘密" }, { ko: "꿈", rr: "kkum", pos: "명사", zh: "夢" },
+      { ko: "마음", rr: "maeum", pos: "명사", zh: "心、心情" }, { ko: "눈물", rr: "nunmul", pos: "명사", zh: "眼淚" },
+      { ko: "웃음", rr: "useum", pos: "명사", zh: "笑容、笑聲" }, { ko: "행복", rr: "haengbok", pos: "명사", zh: "幸福" },
+      { ko: "슬픔", rr: "seulpeum", pos: "명사", zh: "悲傷" }, { ko: "용기", rr: "yonggi", pos: "명사", zh: "勇氣" },
+      { ko: "추억", rr: "chueok", pos: "명사", zh: "回憶" }, { ko: "인연", rr: "inyeon", pos: "명사", zh: "緣分" },
+    ],
+  },
+];
+// 韓流文化沉浸入面出現、會入返詞彙練習題池嘅詞（同 DECKS 重複嗰啲會自動去重）
+const CULTURE_WORDS = [
+  { ko: "커피", rr: "keopi", pos: "명사", zh: "咖啡" }, { ko: "차", rr: "cha", pos: "명사", zh: "茶" },
+  { ko: "주스", rr: "juseu", pos: "명사", zh: "果汁" }, { ko: "친구", rr: "chingu", pos: "명사", zh: "朋友" },
+  { ko: "회의", rr: "hoeui", pos: "명사", zh: "會議" }, { ko: "좋아하다", rr: "joahada", pos: "동사", zh: "鍾意" },
+  { ko: "노래", rr: "norae", pos: "명사", zh: "歌" }, { ko: "춤", rr: "chum", pos: "명사", zh: "舞蹈" },
+  { ko: "사진", rr: "sajin", pos: "명사", zh: "相片" }, { ko: "제목", rr: "jemok", pos: "명사", zh: "標題、題目" },
+  { ko: "연습하다", rr: "yeonseupada", pos: "동사", zh: "練習" }, { ko: "저녁", rr: "jeonyeok", pos: "명사", zh: "夜晚；晚餐" },
+  { ko: "메뉴", rr: "menyu", pos: "명사", zh: "餐牌、菜單" }, { ko: "사인", rr: "sain", pos: "명사", zh: "簽名" },
+  { ko: "선물", rr: "seonmul", pos: "명사", zh: "禮物" }, { ko: "가족", rr: "gajok", pos: "명사", zh: "家人" },
+  { ko: "날씨", rr: "nalssi", pos: "명사", zh: "天氣" }, { ko: "약속", rr: "yaksok", pos: "명사", zh: "約定、承諾" },
+  { ko: "사랑", rr: "sarang", pos: "명사", zh: "愛" }, { ko: "꿈", rr: "kkum", pos: "명사", zh: "夢" },
+  { ko: "별", rr: "byeol", pos: "명사", zh: "星" }, { ko: "길", rr: "gil", pos: "명사", zh: "路" },
+  { ko: "지도", rr: "jido", pos: "명사", zh: "地圖" }, { ko: "과일", rr: "gwail", pos: "명사", zh: "生果" },
 ];
 
 // ---------------------------------------------------------------- 句子聆聽：生成器詞庫
@@ -860,7 +965,8 @@ function defaultState() {
   return {
     totalXp: 0, dailyXp: 0, dailyDate: "", dailyGoal: 45,
     streakDays: 0, lastStudyDate: "", wordsLearned: 0, speakingSeconds: 0,
-    completed: [], scores: [], listenTotal: 0, listenToday: 0, listenDate: "", listenRecent: []
+    completed: [], scores: [], listenTotal: 0, listenToday: 0, listenDate: "", listenRecent: [],
+    vocabStats: {}, vocabRoundNum: 0, cultureRecent: [], cultureSessions: 0
   };
 }
 var S = defaultState();
@@ -879,6 +985,10 @@ function loadState() {
   if (S.dailyDate !== today) { S.dailyXp = 0; S.dailyDate = today; saveState(); }
   if (S.listenDate !== today) { S.listenToday = 0; S.listenDate = today; saveState(); }
   if (!Array.isArray(S.listenRecent)) S.listenRecent = [];
+  if (!S.vocabStats || typeof S.vocabStats !== "object") S.vocabStats = {};
+  if (!Array.isArray(S.cultureRecent)) S.cultureRecent = [];
+  if (typeof S.vocabRoundNum !== "number") S.vocabRoundNum = 0;
+  if (typeof S.cultureSessions !== "number") S.cultureSessions = 0;
 }
 var LEVEL_TITLES = ["", "입문 (入門)", "초급 (初級)", "初級進階（TOPIK I）", "TOPIK 2 準備", "중급 入門 (TOPIK 3)", "중급 (TOPIK 3)", "중급 심화 (TOPIK 4)", "고급 入門 (TOPIK 5)", "고급 (TOPIK 6)"];
 function progress() {
@@ -1019,7 +1129,8 @@ var hangulSt = { tab: "c", picked: null, answers: {} };
 var lessonSt = {};   // lessonId -> {answers:{}, submitted:false}
 var deckKnown = {};  // deckId -> {ko:true}
 var labOpen = 0;
-var cultureSt = { idx: 0, picked: null, correct: 0 };
+var cultureSt = { session: null, phase: "listen", qIdx: 0, picked: null, correct: 0, xpGiven: false };
+var vocabSt = { round: 0, qs: [], idx: 0, picked: null, correct: 0, finished: false, xpGiven: false };
 var dlg = null;      // 對話運行狀態
 var confirmReset = false;
 
@@ -1123,9 +1234,9 @@ function learnMenuView() {
     { page: "basics", ko: "기초", title: "基本必識知識", desc: "數字（兩套系統）· 星期 · 問候 · 自我介紹 · 常用句", done: isDone("basics-done") },
     { page: "grammar", ko: "문법", title: "文法課程", desc: LESSONS.length + " 課 · 世宗學堂／TOPIK I 次序 · 每課小測驗", badge: LESSONS.filter(function (l) { return isDone("lesson-" + l.id); }).length + "/" + LESSONS.length },
     { page: "honorifics", ko: "높임말", title: "敬語系統專區", desc: "三層語體 · -시- · 尊敬詞彙 · 謙讓語 · 情境對照", done: isDone("honorifics-done") },
-    { page: "vocab", ko: "어휘", title: "生字卡", desc: DECKS.length + " 組 TOPIK I 核心詞彙 · 點讀＋標記學識", badge: DECKS.filter(function (d) { return isDone("deck-" + d.id); }).length + "/" + DECKS.length },
+    { page: "vocab", ko: "어휘", title: "生字卡＋詞彙練習", desc: "每輪 10 題即時出題 · 掌握度追蹤 · 已掌握 " + masteredCount() + " 詞", badge: DECKS.filter(function (d) { return isDone("deck-" + d.id); }).length + "/" + DECKS.length },
     { page: "listening", ko: "듣기", title: "句子聆聽", desc: "即時組句 · 先聽後揭開答案 · 可揀程度同主題", badge: "新句子" },
-    { page: "culture", ko: "듣기", title: "韓流文化沉浸・聽力", desc: "聽韓劇常見對白，揀啱意思", done: isDone("culture-quiz") }
+    { page: "culture", ko: "듣기", title: "韓流文化沉浸・聽力", desc: "每節即時生成新場景 · 聽成段＋原文跟讀＋理解題 · 已完成 " + (S.cultureSessions || 0) + " 節" }
   ];
   var h = '<div class="page-head"><h2 class="page-title font-display">學習中心 <span class="ko">학습</span></h2><div style="margin-top:12px" class="stack">';
   items.forEach(function (it) {
@@ -1320,9 +1431,16 @@ function honorificsView() {
 }
 
 function vocabMenuView() {
+  var poolSize = getVocabPool().length;
+  var mc = masteredCount();
   var h = '<div class="page-head">' + backBtn("learn-menu", "返去學習中心") +
     '<h2 class="page-title font-display">生字卡 <span class="ko">어휘</span></h2>' +
-    '<p style="margin:4px 0 0;font-size:14px" class="dim">TOPIK I 核心詞彙，釋義跟標準國語大辭典詞義同詞性。撳詞聽發音，識咗就剔低。</p><div style="margin-top:12px" class="stack">';
+    '<p style="margin:4px 0 0;font-size:14px;line-height:1.7" class="dim">詞彙練習每輪 10 題、即時出題，唔再係固定題目：未學過同答錯過嘅詞優先出，連續答啱 3 次標「已掌握」。</p>' +
+    '<div class="glow-border" style="margin-top:12px;padding:16px">' +
+    '<p style="margin:0;font-size:16px;font-weight:800">詞彙練習 · 第 ' + ((S.vocabRoundNum || 0) + 1) + " 輪準備中</p>" +
+    '<p style="margin:4px 0 0;font-size:14px" class="dim">題池 ' + poolSize + " 詞 · 已掌握 " + mc + " 詞 · 已完成 " + (S.vocabRoundNum || 0) + " 輪</p>" +
+    '<button type="button" class="big-btn btn-grad" data-act="vocab-start">開始新一輪練習（10 題新題目）</button></div>' +
+    '<p style="margin:16px 0 0;font-size:14px" class="dim">下面係生字卡參考表：TOPIK I/II 核心詞彙，釋義跟標準國語大辭典詞義同詞性。撳詞聽發音，識咗就剔低。</p><div style="margin-top:12px" class="stack">';
   DECKS.forEach(function (d) {
     var done = isDone("deck-" + d.id);
     h += '<button type="button" class="glass row-btn" data-act="open-deck" data-id="' + d.id + '" aria-label="生字組：' + esc(d.title) + '">' +
@@ -1355,39 +1473,427 @@ function deckView(id) {
   return h;
 }
 
+/* ------------------------------------------------------------------ 詞彙練習（每輪即時出題）
+   每輪 10 題：開輪嗰陣即時抽詞＋即時砌題，題型隨機混合，干擾項每次由
+   同類別／同詞性隨機抽，答案位置隨機。掌握度存 localStorage（S.vocabStats）：
+   未見過同答錯過嘅詞優先，連續答啱 3 次＝已掌握，大幅減少出現。 */
+function getVocabPool() {
+  var out = [], seen = {};
+  function push(w, cat, catZh) {
+    if (!w || seen[w.ko]) return;
+    seen[w.ko] = true;
+    out.push({ ko: w.ko, rr: w.rr, pos: w.pos, zh: w.zh, cat: cat, catZh: catZh });
+  }
+  DECKS.forEach(function (d) { d.words.forEach(function (w) { push(w, d.id, d.title); }); });
+  DAYS_WORDS.forEach(function (w) { push(w, "time", "時間日子"); });
+  CULTURE_WORDS.forEach(function (w) { push(w, "culture", "韓流常用詞"); });
+  return out;
+}
+function vStat(ko) {
+  var s = (S.vocabStats || {})[ko];
+  return s ? s : { streak: 0, total: 0, wrong: 0 };
+}
+function isMastered(ko) { return vStat(ko).streak >= 3; }
+function masteredCount() {
+  return getVocabPool().filter(function (w) { return isMastered(w.ko); }).length;
+}
+function zhFirst(zh) { return String(zh || "").split("；")[0].split(";")[0]; }
+function vShuffle(arr) {
+  var a = arr.slice();
+  for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
+  return a;
+}
+function vDistractors(word, pool, field) {
+  var sameCat = pool.filter(function (w) { return w.ko !== word.ko && w.cat === word.cat; });
+  var samePos = pool.filter(function (w) { return w.ko !== word.ko && w.cat !== word.cat && w.pos === word.pos; });
+  var rest = pool.filter(function (w) { return w.ko !== word.ko && w.cat !== word.cat && w.pos !== word.pos; });
+  var cand = vShuffle(sameCat).concat(vShuffle(samePos), vShuffle(rest));
+  var out = [], used = {};
+  used[word[field]] = true;
+  for (var i = 0; i < cand.length && out.length < 3; i++) {
+    if (used[cand[i][field]]) continue;
+    used[cand[i][field]] = true;
+    out.push(cand[i]);
+  }
+  return out;
+}
+var EXTRA_PRES = { "만들다": "만들어요", "일어나다": "일어나요", "달리다": "달려요", "웃다": "웃어요", "울다": "울어요", "아프다": "아파요", "좋아하다": "좋아해요", "연습하다": "연습해요" };
+function presOf(ko) {
+  for (var i = 0; i < GEN_VERBS.length; i++) if (GEN_VERBS[i].b === ko) return GEN_VERBS[i].pres;
+  for (var j = 0; j < GEN_ADJS.length; j++) if (GEN_ADJS[j].b === ko) return GEN_ADJS[j].pres;
+  return EXTRA_PRES[ko] || null;
+}
+function vMakeOptions(correctText, distractTexts) {
+  var opts = vShuffle([correctText].concat(distractTexts));
+  return { options: opts, answer: opts.indexOf(correctText) };
+}
+function vExplain(word, extra) {
+  return word.ko + "（" + word.rr + "）＝ " + word.zh + " · " + word.pos + " · " + word.catZh + (extra ? "。" + extra : "");
+}
+function vBuildQuestion(word, type, pool) {
+  var dis, m;
+  if (type === 1) {
+    dis = vDistractors(word, pool, "zh");
+    m = vMakeOptions(word.zh, dis.map(function (w) { return w.zh; }));
+    return { ko: word.ko, type: 1, typeLabel: "睇韓文 · 揀中文意思", promptKo: word.ko, promptSub: word.rr + " · " + word.pos, promptZh: "呢個詞係咩意思？", speakText: word.ko, options: m.options, answer: m.answer, explain: vExplain(word) };
+  }
+  if (type === 2) {
+    dis = vDistractors(word, pool, "ko");
+    m = vMakeOptions(word.ko, dis.map(function (w) { return w.ko; }));
+    return { ko: word.ko, type: 2, typeLabel: "睇中文 · 揀韓文", promptKo: zhFirst(word.zh), promptSub: word.catZh + " · " + word.pos, promptZh: "邊個先係呢個意思嘅韓文？", speakText: word.ko, options: m.options, answer: m.answer, explain: vExplain(word) };
+  }
+  if (type === 3) {
+    dis = vDistractors(word, pool, "ko");
+    m = vMakeOptions(word.ko, dis.map(function (w) { return w.ko; }));
+    return { ko: word.ko, type: 3, typeLabel: "聽發音 · 揀啱嘅韓文", promptKo: "", promptSub: "", promptZh: "撳播放聽發音，揀返啱嗰個韓文詞。", speakText: word.ko, options: m.options, answer: m.answer, explain: vExplain(word) };
+  }
+  if (type === 4) {
+    if (word.pos === "동사" || word.pos === "형용사") {
+      var pres = presOf(word.ko);
+      if (pres) {
+        var poolSame = pool.filter(function (w) { return w.ko !== word.ko && w.pos === word.pos && presOf(w.ko); });
+        var disP = vShuffle(poolSame).slice(0, 3);
+        if (disP.length >= 3) {
+          m = vMakeOptions(pres, disP.map(function (w) { return presOf(w.ko); }));
+          var frame = word.pos === "동사" ? "저는 매일 ___." : "이것은 정말 ___.";
+          var frameZh = word.pos === "동사" ? "我每日___。" : "呢樣嘢真係好___。";
+          return { ko: word.ko, type: 4, typeLabel: "句子填空 · 揀啱嘅活用形", promptKo: frame, promptSub: "意思提示：" + zhFirst(word.zh), promptZh: "將「" + word.ko + "」（" + zhFirst(word.zh) + "）嘅啱活用形填入句子：" + frameZh, speakText: word.ko, options: m.options, answer: m.answer, explain: vExplain(word, word.ko + " 嘅 해요체 係 " + pres) };
+        }
+      }
+    }
+    dis = vDistractors(word, pool, "ko");
+    m = vMakeOptions(word.ko, dis.map(function (w) { return w.ko; }));
+    return { ko: word.ko, type: 4, typeLabel: "句子填空 · 揀返個詞", promptKo: "이것은 ___입니다.", promptSub: "意思提示：" + zhFirst(word.zh), promptZh: "將啱嘅詞填入句：「呢個係 ___。」", speakText: word.ko, options: m.options, answer: m.answer, explain: vExplain(word, "이것은 " + word.ko + "입니다.（呢個係" + zhFirst(word.zh) + "）") };
+  }
+  // type 5：助詞配搭（用收尾音規則計）
+  var kinds = [
+    { id: "obj", label: "受詞助詞 을/를", fn: genObjP, set: ["을", "를", "은", "는"], rule: "受詞助詞：有收尾音用 을，冇收尾音用 를" },
+    { id: "topic", label: "話題助詞 은/는", fn: genTopic, set: ["은", "는", "이", "가"], rule: "話題助詞：有收尾音用 은，冇收尾音用 는" },
+    { id: "subj", label: "主詞助詞 이/가", fn: genSubjP, set: ["이", "가", "은", "는"], rule: "主詞助詞：有收尾音用 이，冇收尾音用 가" }
+  ];
+  var kind = kinds[Math.floor(Math.random() * kinds.length)];
+  var correctP = kind.fn(word.ko);
+  var forms = kind.set.map(function (p) { return word.ko + p; });
+  m = vMakeOptions(word.ko + correctP, forms.filter(function (f) { return f !== word.ko + correctP; }));
+  return { ko: word.ko, type: 5, typeLabel: "助詞配搭 · " + kind.label, promptKo: word.ko + " ___", promptSub: word.rr + " · " + zhFirst(word.zh), promptZh: "「" + word.ko + "」接邊個助詞先啱？（" + kind.label + "）", speakText: word.ko, options: m.options, answer: m.answer, explain: vExplain(word, kind.rule + "，所以係 " + word.ko + correctP + "（" + word.ko + " " + (genBatchim(word.ko) ? "有" : "冇") + "收尾音）") };
+}
+function genVocabRound() {
+  var pool = getVocabPool();
+  function weight(w) {
+    var s = vStat(w.ko);
+    if (s.total === 0) return 5;
+    if (s.streak >= 3) return 0.3;
+    if (s.streak === 0) return 4;
+    if (s.streak === 1) return 3;
+    return 2;
+  }
+  var bag = pool.slice(), pickedWords = [];
+  while (pickedWords.length < 10 && bag.length) {
+    var totalW = 0, i;
+    for (i = 0; i < bag.length; i++) totalW += weight(bag[i]);
+    var r = Math.random() * totalW, acc = 0, idx = 0;
+    for (i = 0; i < bag.length; i++) { acc += weight(bag[i]); if (r <= acc) { idx = i; break; } }
+    pickedWords.push(bag[idx]);
+    bag.splice(idx, 1);
+  }
+  var types = vShuffle([1, 2, 3, 4, 5, 1, 2, 3, 4, 5]);
+  return pickedWords.map(function (w, i) { return vBuildQuestion(w, types[i % types.length], pool); });
+}
+function startVocabRound() {
+  S.vocabRoundNum = (S.vocabRoundNum || 0) + 1;
+  saveState();
+  vocabSt = { round: S.vocabRoundNum, qs: genVocabRound(), idx: 0, picked: null, correct: 0, finished: false, xpGiven: false };
+}
+function vocabQuizView() {
+  var poolSize = getVocabPool().length;
+  var mc = masteredCount();
+  var h = '<div class="page-head">' + backBtn("vocab-menu", "返去詞彙頁") +
+    '<h2 class="page-title font-display">詞彙練習 <span class="ko">어휘 연습</span></h2>';
+  if (!vocabSt.qs.length) {
+    h += '<p style="margin:4px 0 0;font-size:14px;line-height:1.7" class="dim">每輪 10 題，開輪嗰陣即時抽詞出題：題型隨機混合（睇韓文揀意思、睇中文揀韓文、聽發音、句子填空、助詞配搭），選項每次重新抽，唔會做嚟做去同一套。未學過同答錯過嘅詞會優先出，連續答啱 3 次嘅詞會標「已掌握」並減少出現。</p>' +
+      '<div class="glass" style="margin-top:12px;padding:16px;display:flex;gap:12px;text-align:center">' +
+      '<div style="flex:1"><p class="font-display" style="margin:0;font-size:24px;font-weight:700">' + poolSize + '</p><p style="margin:0;font-size:12px" class="dim">題池詞數</p></div>' +
+      '<div style="flex:1"><p class="font-display" style="margin:0;font-size:24px;font-weight:700">' + mc + '</p><p style="margin:0;font-size:12px" class="dim">已掌握詞</p></div>' +
+      '<div style="flex:1"><p class="font-display" style="margin:0;font-size:24px;font-weight:700">' + (S.vocabRoundNum || 0) + '</p><p style="margin:0;font-size:12px" class="dim">已完成輪數</p></div></div>' +
+      '<button type="button" class="big-btn btn-grad" data-act="vocab-start">開始新一輪（10 題新題目）</button></div>';
+    return h;
+  }
+  if (vocabSt.finished) {
+    var score = vocabSt.correct;
+    var msg = score >= 9 ? "好勁！呢輪啲詞差唔多入晒腦。" : score >= 6 ? "唔錯，答錯嗰啲下一輪會優先再出嚟俾你操。" : "唔緊要，答錯嘅詞下一輪會優先再出，操多兩輪就會記得。";
+    h += '<div class="glow-border" style="margin-top:16px;padding:20px;text-align:center">' +
+      '<p style="margin:0;font-size:12px;font-weight:700" class="dim">第 ' + vocabSt.round + " 輪完成</p>" +
+      '<p class="font-display" style="margin:6px 0 0;font-size:36px;font-weight:700">' + score + " / " + vocabSt.qs.length + "</p>" +
+      '<p style="margin:4px 0 0;font-size:14px" class="dim">' + msg + "</p>" +
+      '<p style="margin:8px 0 0;font-size:14px">已掌握詞：<b>' + mc + " / " + poolSize + "</b> · 答啱 +" + (score * 2) + " XP</p>" +
+      '<button type="button" class="big-btn btn-grad" data-act="vocab-start">' + ic("redo", 16, "#fff") + " 再嚟一輪（新題目）</button>" +
+      '<button type="button" class="big-btn ghost-btn" data-act="vocab-menu">返去詞彙頁</button></div></div>';
+    return h;
+  }
+  var q = vocabSt.qs[vocabSt.idx];
+  var wordMastered = isMastered(q.ko);
+  h += '<p style="margin:4px 0 0;font-size:13px" class="dim">第 ' + vocabSt.round + " 輪 · 已掌握 " + mc + " 詞</p>" +
+    '<div class="glow-border" style="margin-top:12px;padding:20px">' +
+    '<p style="margin:0;font-size:12px;font-weight:700" class="dim">第 ' + (vocabSt.idx + 1) + " / " + vocabSt.qs.length + " 題 · " + esc(q.typeLabel) + " · 已啱 " + vocabSt.correct + (wordMastered ? " · 呢個詞已掌握" : "") + "</p>";
+  if (q.type === 3) {
+    h += '<button type="button" class="btn-grad" style="margin:16px auto 0;display:flex;height:64px;width:64px;align-items:center;justify-content:center;border-radius:999px" data-act="speak" data-text="' + esc(q.speakText) + '" aria-label="播放呢個詞嘅發音">' + ic("play", 26, "#fff", true) + "</button>" +
+      '<p style="margin:12px 0 0;text-align:center;font-size:14px" class="dim">' + esc(q.promptZh) + "</p>";
+  } else {
+    h += '<div style="margin-top:14px;display:flex;align-items:flex-start;gap:10px"><div style="min-width:0;flex:1">' +
+      '<p style="margin:0;font-size:26px;font-weight:800;line-height:1.35">' + esc(q.promptKo) + "</p>" +
+      (q.promptSub ? '<p style="margin:4px 0 0;font-size:13px" class="sky">' + esc(q.promptSub) + "</p>" : "") +
+      '<p style="margin:6px 0 0;font-size:14px" class="dim">' + esc(q.promptZh) + "</p></div>" +
+      speakBtn(q.speakText, true) + "</div>";
+  }
+  h += '<div style="margin-top:14px;display:grid;gap:8px">';
+  q.options.forEach(function (op, oi) {
+    var isRight = oi === q.answer;
+    var isPicked = vocabSt.picked === oi;
+    var stl = "background:rgba(255,255,255,.05);border:1px solid var(--border)";
+    if (vocabSt.picked !== null && isRight) stl = "background:rgba(52,211,153,.2);border:1px solid #34d399";
+    else if (isPicked) stl = "background:rgba(251,113,133,.2);border:1px solid #fb7185";
+    h += '<button type="button" class="opt-btn" style="' + stl + ';padding:10px 12px" data-act="vocab-pick" data-oi="' + oi + '"' + (vocabSt.picked !== null ? " disabled" : "") + ' aria-label="選項：' + esc(op) + '">' + esc(op) + "</button>";
+  });
+  h += "</div>";
+  if (vocabSt.picked !== null) {
+    var wasRight = vocabSt.picked === q.answer;
+    h += '<div class="score-box"><p style="margin:0;font-size:14px;font-weight:700;color:' + (wasRight ? "#6ee7b7" : "#fda4af") + '">' + (wasRight ? "啱咗 ✓" : "唔啱，啱嘅係「" + esc(q.options[q.answer]) + "」") + "</p>" +
+      '<p style="margin:4px 0 0;font-size:14px;line-height:1.7" class="dim">' + esc(q.explain) + "</p></div>" +
+      '<button type="button" class="big-btn btn-grad" data-act="vocab-next">' + (vocabSt.idx + 1 >= vocabSt.qs.length ? "睇成績" : "下一題") + "</button>";
+  }
+  return h + "</div></div>";
+}
+
+/* ------------------------------------------------------------------ 韓流文化沉浸（每節即時生成新場景）
+   場景骨架 × 人物名／地方／事件要素隨機組合，生成 4–5 句對話；助詞用
+   收尾音規則計，動詞活用用核實形。理解題基於今節內容即時出，選項即時抽。
+   最近出過嘅場景組合存 S.cultureRecent，短期唔重出。 */
+var CULTURE_NAMES = [
+  { ko: "민준", rr: "Minjun", zh: "敏俊" }, { ko: "서연", rr: "Seoyeon", zh: "書妍" },
+  { ko: "지우", rr: "Jiu", zh: "智宇" }, { ko: "하은", rr: "Haeun", zh: "夏恩" },
+  { ko: "도윤", rr: "Doyun", zh: "道允" }, { ko: "수아", rr: "Sua", zh: "秀雅" }
+];
+function cPick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+function cTwoNames() {
+  var a = cPick(CULTURE_NAMES), b = cPick(CULTURE_NAMES), i = 0;
+  while (b.ko === a.ko && i++ < 10) b = cPick(CULTURE_NAMES);
+  return [a, b];
+}
+function cIeya(word) { return genBatchim(word) ? "이에요" : "예요"; }
+function cIeyaRr(word) { return genBatchim(word) ? "ieyo" : "yeyo"; }
+function cqWhere(placeZh) {
+  var others = vShuffle(GEN_PLACES.filter(function (p) { return p.zh !== placeZh; })).slice(0, 3).map(function (p) { return p.zh; });
+  var m = vMakeOptions(placeZh, others);
+  return { prompt: "佢哋喺邊度？", options: m.options, answer: m.answer };
+}
+function cqMeaning(lines) {
+  var idxs = vShuffle(lines.map(function (_, i) { return i; }));
+  var li = idxs[0];
+  var line = lines[li];
+  var others = [];
+  idxs.slice(1).forEach(function (j) { if (lines[j].zh !== line.zh && others.length < 3) others.push(lines[j].zh); });
+  var m = vMakeOptions(line.zh, others);
+  return { prompt: "「" + line.ko + "」係咩意思？", options: m.options, answer: m.answer };
+}
+function cqFact(prompt, correctZh, distractZh) {
+  var m = vMakeOptions(correctZh, distractZh);
+  return { prompt: prompt, options: m.options, answer: m.answer };
+}
+function cSceneCafe() {
+  var n = cTwoNames(), A = n[0], B = n[1];
+  var drink = cPick([{ ko: "커피", rr: "keopi", zh: "咖啡" }, { ko: "주스", rr: "juseu", zh: "果汁" }, { ko: "차", rr: "cha", zh: "茶" }]);
+  var weather = cPick([{ ko: "날씨가 좋아요", rr: "nalssiga joayo", zh: "天氣好" }, { ko: "날씨가 맑아요", rr: "nalssiga malgayo", zh: "天氣晴朗" }]);
+  var lines = [
+    { sp: A.zh, ko: "안녕하세요, " + B.ko + " 씨! 여기서 만나네요.", rr: "Annyeonghaseyo, " + B.rr + " ssi! Yeogiseo mannaneyo.", zh: "你好，" + B.zh + "！估唔到喺呢度見到你。" },
+    { sp: B.zh, ko: "안녕하세요! 저는 친구하고 " + drink.ko + genObjP(drink.ko) + " 마셔요.", rr: "Annyeonghaseyo! Jeoneun chinguhago " + drink.rr + " " + genObjRr(drink.ko) + " masyeoyo.", zh: "你好！我同朋友飲緊" + drink.zh + "。" },
+    { sp: A.zh, ko: "저도 " + drink.ko + genObjP(drink.ko) + " 마시고 싶어요.", rr: "Jeodo " + drink.rr + " " + genObjRr(drink.ko) + " masigo sipeoyo.", zh: "我都想飲" + drink.zh + "。" },
+    { sp: B.zh, ko: "같이 앉아요. 오늘 " + weather.ko + ".", rr: "Gachi anjayo. Oneul " + weather.rr + ".", zh: "一齊坐啦。今日" + weather.zh + "。" },
+    { sp: A.zh, ko: "네, 좋아요. 내일 또 봐요.", rr: "Ne, joayo. Naeil tto bwayo.", zh: "好，聽日再見。" }
+  ];
+  return { key: "cafe", title: "咖啡店偶遇", placeKo: "카페", placeZh: "咖啡店", lines: lines,
+    vocab: [{ ko: drink.ko, rr: drink.rr, zh: drink.zh }, { ko: "친구", rr: "chingu", zh: "朋友" }, { ko: "날씨", rr: "nalssi", zh: "天氣" }],
+    questions: [cqWhere("咖啡店"), cqFact(B.zh + " 同邊個一齊飲嘢？", "朋友", ["媽媽", "老師", "細佬"]), cqMeaning(lines)], sig: "cafe-" + drink.ko + "-" + A.ko + B.ko };
+}
+function cSceneOffice() {
+  var n = cTwoNames(), A = n[0], B = n[1];
+  var time = cPick([{ ko: "세 시", rr: "se si", zh: "三點" }, { ko: "두 시", rr: "du si", zh: "兩點" }, { ko: "네 시", rr: "ne si", zh: "四點" }]);
+  var lines = [
+    { sp: A.zh, ko: "오늘도 일이 정말 많아요.", rr: "Oneuldo iri jeongmal manayo.", zh: "今日啲嘢都係咁多。" },
+    { sp: B.zh, ko: A.ko + " 씨, 커피 한 잔 어때요?", rr: A.rr + " ssi, keopi han jan eottaeyo?", zh: A.zh + "，飲杯咖啡好唔好？" },
+    { sp: A.zh, ko: "좋아요. 회의는 몇 시에 시작해요?", rr: "Joayo. Hoeuineun myeot sie sijakaeyo?", zh: "好呀。會議幾點開始？" },
+    { sp: B.zh, ko: time.ko + "에 시작해요. 같이 가요.", rr: time.rr + "e sijakaeyo. Gachi gayo.", zh: time.zh + "開始。一齊去啦。" },
+    { sp: A.zh, ko: "네, 오늘은 정말 바빠요.", rr: "Ne, oneureun jeongmal bappayo.", zh: "好，今日真係好忙。" }
+  ];
+  return { key: "office", title: "公司加班", placeKo: "회사", placeZh: "公司", lines: lines,
+    vocab: [{ ko: "회사", rr: "hoesa", zh: "公司" }, { ko: "회의", rr: "hoeui", zh: "會議" }, { ko: "바쁘다", rr: "bappeuda", zh: "忙" }, { ko: "커피", rr: "keopi", zh: "咖啡" }],
+    questions: [cqWhere("公司"), cqFact("會議幾點開始？", time.zh, ["三點", "兩點", "四點", "五點"].filter(function (x) { return x !== time.zh; }).slice(0, 3)), cqMeaning(lines)], sig: "office-" + time.ko + "-" + A.ko + B.ko };
+}
+function cSceneConfess() {
+  var n = cTwoNames(), A = n[0], B = n[1];
+  var place = cPick([{ ko: "공원", rr: "gongwon", zh: "公園" }, { ko: "학교", rr: "hakgyo", zh: "學校" }, { ko: "카페", rr: "kape", zh: "咖啡店" }]);
+  var lines = [
+    { sp: A.zh, ko: B.ko + " 씨, 잠깐만요. 할 말이 있어요.", rr: B.rr + " ssi, jamkkanmanyo. Hal mari isseoyo.", zh: B.zh + "，等一陣，我有嘢想講。" },
+    { sp: B.zh, ko: "네, 무슨 일이에요?", rr: "Ne, museun irieyo?", zh: "好，咩事呀？" },
+    { sp: A.zh, ko: "저는 " + B.ko + genObjP(B.ko) + " 좋아해요.", rr: "Jeoneun " + B.rr + " " + genObjRr(B.ko) + " joahaeyo.", zh: "我鍾意你（" + B.zh + "）。" },
+    { sp: B.zh, ko: "정말요? 저도 " + A.ko + genObjP(A.ko) + " 좋아해요.", rr: "Jeongmallyo? Jeodo " + A.rr + " " + genObjRr(A.ko) + " joahaeyo.", zh: "真㗎？我都鍾意你（" + A.zh + "）。" },
+    { sp: A.zh, ko: "내일 " + place.ko + "에서 만나요. 약속해요.", rr: "Naeil " + place.rr + "eseo mannayo. Yaksokaeyo.", zh: "聽日喺" + place.zh + "見啦，約定咗。" }
+  ];
+  return { key: "confess", title: "放學後告白", placeKo: place.ko, placeZh: place.zh, lines: lines,
+    vocab: [{ ko: "좋아하다", rr: "joahada", zh: "鍾意" }, { ko: "약속", rr: "yaksok", zh: "約定、承諾" }, { ko: "선물", rr: "seonmul", zh: "禮物" }],
+    questions: [cqFact("邊個先開口表白？", A.zh, [B.zh, "老師", "媽媽"]), cqFact("佢哋約咗聽日喺邊度見？", place.zh, ["公園", "學校", "咖啡店", "醫院"].filter(function (x) { return x !== place.zh; }).slice(0, 3)), cqMeaning(lines)], sig: "confess-" + place.ko + "-" + A.ko + B.ko };
+}
+function cSceneHospital() {
+  var n = cTwoNames(), A = n[0];
+  var lines = [
+    { sp: A.zh, ko: "어머니, 몸이 어때요?", rr: "Eomeoni, momi eottaeyo?", zh: "媽媽，你身體點呀？" },
+    { sp: "媽媽", ko: "이제 괜찮아요. 약을 먹었어요.", rr: "Ije gwaenchanayo. Yageul meogeosseoyo.", zh: "而家冇事喇，我食咗藥。" },
+    { sp: A.zh, ko: "다행이에요. 이 과일 드세요.", rr: "Dahaengieyo. I gwail deuseyo.", zh: "咁就好喇。食啲生果啦（敬語）。" },
+    { sp: "媽媽", ko: "고마워요. 내일은 집에 가요.", rr: "Gomawoyo. Naeireun jibe gayo.", zh: "多謝。聽日就返屋企。" },
+    { sp: A.zh, ko: "네, 빨리 좋아질 거예요.", rr: "Ne, ppalli joajil geoyeyo.", zh: "好，你好快會好返。" }
+  ];
+  return { key: "hospital", title: "醫院探病", placeKo: "병원", placeZh: "醫院", lines: lines,
+    vocab: [{ ko: "병원", rr: "byeongwon", zh: "醫院" }, { ko: "약", rr: "yak", zh: "藥" }, { ko: "과일", rr: "gwail", zh: "生果" }],
+    questions: [cqWhere("醫院"), cqFact("媽媽食咗咩？", "藥", ["飯", "咖啡", "麵包"]), cqMeaning(lines)], sig: "hospital-" + A.ko };
+}
+function cSceneFansign() {
+  var n = cTwoNames(), fan = n[0], idol = n[1];
+  var lines = [
+    { sp: "粉絲 " + fan.zh, ko: idol.ko + " 씨, 노래가 정말 좋아요!", rr: idol.rr + " ssi, noraega jeongmal joayo!", zh: idol.zh + "，你啲歌真係好好聽！" },
+    { sp: "偶像 " + idol.zh, ko: "감사합니다. 오늘 와 줘서 고마워요.", rr: "Gamsahamnida. Oneul wa jwoseo gomawoyo.", zh: "多謝。多謝你今日嚟。" },
+    { sp: "粉絲 " + fan.zh, ko: "춤도 정말 잘 춰요. 사진을 찍어도 돼요?", rr: "Chumdo jeongmal jal chwoyo. Sajineul jjigeodo dwaeyo?", zh: "你跳舞都跳得好好。可唔可以影張相？" },
+    { sp: "偶像 " + idol.zh, ko: "네, 좋아요. 사인해 드릴게요.", rr: "Ne, joayo. Sainhae deurilgeyo.", zh: "好呀。我幫你簽名啦。" },
+    { sp: "粉絲 " + fan.zh, ko: "꿈만 같아요!", rr: "Kkumman gatayo!", zh: "好似發夢咁呀！" }
+  ];
+  return { key: "fansign", title: "偶像簽名會", placeKo: "팬사인회", placeZh: "簽名會場", lines: lines,
+    vocab: [{ ko: "노래", rr: "norae", zh: "歌" }, { ko: "춤", rr: "chum", zh: "舞蹈" }, { ko: "사진", rr: "sajin", zh: "相片" }, { ko: "사인", rr: "sain", zh: "簽名" }],
+    questions: [cqFact("粉絲想做邊樣嘢，先問過偶像？", "影相", ["食飯", "唱歌", "瞓覺"]), cqFact("偶像答應幫粉絲做咩？", "簽名", ["煮飯", "買禮物", "打電話"]), cqMeaning(lines)], sig: "fansign-" + fan.ko + idol.ko };
+}
+function cSceneVariety() {
+  var n = cTwoNames(), mc = n[0], guest = n[1];
+  var song = cPick([{ ko: "사랑", rr: "sarang", zh: "愛" }, { ko: "꿈", rr: "kkum", zh: "夢" }, { ko: "별", rr: "byeol", zh: "星" }]);
+  var lines = [
+    { sp: "主持 " + mc.zh, ko: guest.ko + " 씨, 요즘 어떻게 지내요?", rr: guest.rr + " ssi, yojeum eotteoke jinaeyo?", zh: guest.zh + "，你最近點呀？" },
+    { sp: "嘉賓 " + guest.zh, ko: "새 노래를 연습해요.", rr: "Sae noraereul yeonseupaeyo.", zh: "我練習緊新歌。" },
+    { sp: "主持 " + mc.zh, ko: "노래 제목이 뭐예요?", rr: "Norae jemogi mwoyeyo?", zh: "首歌叫咩名？" },
+    { sp: "嘉賓 " + guest.zh, ko: "제목은 '" + song.ko + "'" + cIeya(song.ko) + ".", rr: "Jemogeun '" + song.rr + "'" + cIeyaRr(song.ko) + ".", zh: "歌名係《" + song.zh + "》。" },
+    { sp: "主持 " + mc.zh, ko: "멋있어요! 응원할게요.", rr: "Meosisseoyo! Eungwonhalgeyo.", zh: "好正！我會支持你。" }
+  ];
+  return { key: "variety", title: "綜藝訪問", placeKo: "방송국", placeZh: "電視台", lines: lines,
+    vocab: [{ ko: "노래", rr: "norae", zh: "歌" }, { ko: "제목", rr: "jemok", zh: "標題、題目" }, { ko: "연습하다", rr: "yeonseupada", zh: "練習" }],
+    questions: [cqFact("嘉賓最近忙緊咩？", "練習新歌", ["拍戲", "去旅行", "溫書考試"]), cqFact("新歌歌名係咩？", "《" + song.zh + "》", ["《愛》", "《夢》", "《星》"].filter(function (x) { return x !== "《" + song.zh + "》"; }).concat(["《雨》"]).slice(0, 3)), cqMeaning(lines)], sig: "variety-" + song.ko + "-" + guest.ko };
+}
+function cSceneTravel() {
+  var n = cTwoNames(), A = n[0], B = n[1];
+  var dest = cPick([{ ko: "공원", rr: "gongwon", zh: "公園" }, { ko: "시장", rr: "sijang", zh: "市場" }, { ko: "도서관", rr: "doseogwan", zh: "圖書館" }, { ko: "영화관", rr: "yeonghwagwan", zh: "戲院" }]);
+  var lines = [
+    { sp: A.zh, ko: "저기요, 길을 잃었어요.", rr: "Jeogiyo, gireul ireosseoyo.", zh: "唔好意思，我蕩失路。" },
+    { sp: B.zh, ko: "어디에 가요?", rr: "Eodie gayo?", zh: "你想去邊度？" },
+    { sp: A.zh, ko: dest.ko + "에 가고 싶어요.", rr: dest.rr + "e gago sipeoyo.", zh: "我想去" + dest.zh + "。" },
+    { sp: B.zh, ko: "저쪽에 " + dest.ko + genSubjP(dest.ko) + " 있어요. 같이 가요.", rr: "Jeojjoge " + dest.rr + " " + genSubjRr(dest.ko) + " isseoyo. Gachi gayo.", zh: "嗰邊有" + dest.zh + "。我同你一齊去啦。" },
+    { sp: A.zh, ko: "정말 감사합니다!", rr: "Jeongmal gamsahamnida!", zh: "真係好多謝你！" }
+  ];
+  return { key: "travel", title: "旅行迷路", placeKo: "길", placeZh: "街上", lines: lines,
+    vocab: [{ ko: "길", rr: "gil", zh: "路" }, { ko: "지도", rr: "jido", zh: "地圖" }, { ko: dest.ko, rr: dest.rr, zh: dest.zh }],
+    questions: [cqFact(A.zh + " 想去邊度？", dest.zh, ["公園", "市場", "圖書館", "戲院"].filter(function (x) { return x !== dest.zh; }).slice(0, 3)), cqFact("點解 " + A.zh + " 要問路？", "蕩失路", ["肚餓", "想買嘢", "想瞓覺"]), cqMeaning(lines)], sig: "travel-" + dest.ko + "-" + A.ko + B.ko };
+}
+function cSceneFamily() {
+  var n = cTwoNames(), A = n[0];
+  var food = cPick([{ ko: "불고기", rr: "bulgogi", zh: "烤肉" }, { ko: "비빔밥", rr: "bibimbap", zh: "拌飯" }, { ko: "떡볶이", rr: "tteokbokki", zh: "辣炒年糕" }, { ko: "냉면", rr: "naengmyeon", zh: "冷麵" }]);
+  var callSuffix = genBatchim(A.ko) ? "아" : "야";
+  var lines = [
+    { sp: "媽媽", ko: A.ko + callSuffix + ", 저녁 먹어요.", rr: A.rr + (genBatchim(A.ko) ? "a" : "ya") + ", jeonyeok meogeoyo.", zh: A.zh + "，食晚飯喇。" },
+    { sp: A.zh, ko: "네, 엄마. 오늘 메뉴가 뭐예요?", rr: "Ne, eomma. Oneul menyuga mwoyeyo?", zh: "好，媽。今晚食咩？" },
+    { sp: "媽媽", ko: "오늘은 " + food.ko + cIeya(food.ko) + ".", rr: "Oneureun " + food.rr + " " + cIeyaRr(food.ko) + ".", zh: "今日係" + food.zh + "。" },
+    { sp: A.zh, ko: "와, " + food.ko + genObjP(food.ko) + " 정말 좋아해요!", rr: "Wa, " + food.rr + " " + genObjRr(food.ko) + " jeongmal joahaeyo!", zh: "嘩，我真係好鍾意" + food.zh + "！" },
+    { sp: "爸爸", ko: "다 같이 맛있게 먹어요.", rr: "Da gachi masitge meogeoyo.", zh: "大家一齊開心咁食啦。" }
+  ];
+  return { key: "family", title: "家人食飯", placeKo: "집", placeZh: "屋企", lines: lines,
+    vocab: [{ ko: food.ko, rr: food.rr, zh: food.zh }, { ko: "저녁", rr: "jeonyeok", zh: "夜晚；晚餐" }, { ko: "가족", rr: "gajok", zh: "家人" }, { ko: "메뉴", rr: "menyu", zh: "餐牌、菜單" }],
+    questions: [cqWhere("屋企"), cqFact("今晚食咩？", food.zh, ["烤肉", "拌飯", "辣炒年糕", "冷麵"].filter(function (x) { return x !== food.zh; }).slice(0, 3)), cqMeaning(lines)], sig: "family-" + food.ko + "-" + A.ko };
+}
+var CULTURE_SCENE_GENS = [cSceneCafe, cSceneOffice, cSceneConfess, cSceneHospital, cSceneFansign, cSceneVariety, cSceneTravel, cSceneFamily];
+function genCultureSession() {
+  var recent = S.cultureRecent || [];
+  var lastKey = recent.length ? recent[recent.length - 1].split("-")[0] : null;
+  var s = null;
+  for (var i = 0; i < 24; i++) {
+    s = cPick(CULTURE_SCENE_GENS)();
+    if (recent.indexOf(s.sig) >= 0) continue;
+    if (lastKey && s.key === lastKey && i < 16) continue;
+    break;
+  }
+  return s;
+}
+function startCultureSession() {
+  var s = genCultureSession();
+  if (!Array.isArray(S.cultureRecent)) S.cultureRecent = [];
+  S.cultureRecent.push(s.sig);
+  if (S.cultureRecent.length > 8) S.cultureRecent = S.cultureRecent.slice(S.cultureRecent.length - 8);
+  S.cultureSessions = (S.cultureSessions || 0) + 1;
+  saveState();
+  cultureSt = { session: s, phase: "listen", qIdx: 0, picked: null, correct: 0, xpGiven: false };
+}
+
 function cultureView() {
-  var done = isDone("culture-quiz");
-  var finished = cultureSt.idx >= CULTURE_ITEMS.length;
+  if (!cultureSt.session) startCultureSession();
+  var s = cultureSt.session;
   var h = '<div class="page-head">' + backBtn("learn-menu", "返去學習中心") +
-    '<h2 class="page-title font-display">韓流文化沉浸・聽力</h2>' +
-    '<p style="margin:4px 0 0;font-size:14px" class="dim">韓劇同日常最常聽到嘅句子：撳播放聽韓文（唔好睇字），揀啱中文意思。全部 ' + CULTURE_ITEMS.length + " 題。</p>";
-  if (!finished) {
-    var item = CULTURE_ITEMS[cultureSt.idx];
-    var others = [CULTURE_ITEMS[(cultureSt.idx + 3) % CULTURE_ITEMS.length], CULTURE_ITEMS[(cultureSt.idx + 7) % CULTURE_ITEMS.length]];
-    var options = [item.zh, others[0].zh, others[1].zh].sort(function (a, b) { return (a.length * 7 + a.charCodeAt(0)) - (b.length * 7 + b.charCodeAt(0)); });
+    '<h2 class="page-title font-display">韓流文化沉浸 <span class="ko">K-Culture</span></h2>' +
+    '<p style="margin:4px 0 0;font-size:14px;line-height:1.7" class="dim">每一節都係即時生成嘅新場景（人物、地點、事件隨機組合，唔係固定內容重播）：先聽成段，再睇原文跟讀，最後答 3 題基於今節內容嘅理解題。</p>' +
+    '<p style="margin:6px 0 0;font-size:13px" class="dim">第 ' + (S.cultureSessions || 1) + " 節 · 場景：" + esc(s.title) + "（" + esc(s.placeKo) + " · " + esc(s.placeZh) + "）</p>";
+  if (cultureSt.phase === "listen") {
+    h += '<div class="glow-border" style="margin-top:16px;padding:20px;text-align:center">' +
+      '<p style="margin:0;font-size:15px;font-weight:700">第一步：聽成段對話（唔好睇字）</p>' +
+      '<button type="button" class="big-btn btn-grad" data-act="culture-play-all">' + ic("play", 17, "#fff", true) + " 播放成段（" + s.lines.length + " 句）</button>" +
+      '<div style="margin-top:12px;display:grid;gap:8px">';
+    s.lines.forEach(function (ln, i) {
+      h += '<button type="button" class="opt-btn" style="padding:10px 12px;text-align:center" data-act="culture-line" data-i="' + i + '" aria-label="播放第 ' + (i + 1) + ' 句">' + ic("volume", 14, "#7dd3fc") + " 第 " + (i + 1) + " 句（" + esc(ln.sp) + "）</button>";
+    });
+    h += "</div>" + rateControlHtml() +
+      '<button type="button" class="big-btn ghost-btn" data-act="culture-to-read">聽完喇 · 睇原文跟讀</button></div>';
+  } else if (cultureSt.phase === "read") {
+    h += '<div style="margin-top:16px" class="stack">';
+    s.lines.forEach(function (ln) {
+      h += '<div class="chat-ai"><span class="avatar font-display">' + esc(ln.sp.slice(0, 2)) + '</span><div class="bubble">' +
+        '<p style="margin:0;font-size:11px;font-weight:700" class="dim">' + esc(ln.sp) + "</p>" +
+        '<p style="margin:2px 0 0;font-size:16px;font-weight:600;line-height:1.5">' + esc(ln.ko) + "</p>" +
+        '<p style="margin:0;font-size:12px" class="sky">' + esc(ln.rr) + "</p>" +
+        '<p style="margin:0;font-size:13px" class="dim">' + esc(ln.zh) + "</p>" +
+        '<button type="button" style="margin-top:4px;display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#7dd3fc;min-height:2rem" data-act="speak" data-text="' + esc(ln.ko) + '" aria-label="播放：' + esc(ln.ko) + '">' + ic("volume", 13, "#7dd3fc") + " 聽呢句跟讀</button></div></div>";
+    });
+    h += "</div>" + sectionTitle("今節生字（會入返詞彙練習題池）") + '<div class="word-grid">';
+    s.vocab.forEach(function (w) {
+      h += '<div class="word-btn" style="text-align:center"><span class="ko">' + esc(w.ko) + '</span><span class="rr">' + esc(w.rr) + '</span><span class="zh">' + esc(w.zh) + "</span>" +
+        '<button type="button" style="margin-top:4px;display:inline-flex;align-items:center;justify-content:center;min-height:2rem" data-act="speak" data-text="' + esc(w.ko) + '" aria-label="朗讀生字：' + esc(w.ko) + '">' + ic("volume", 14, "#7dd3fc") + "</button></div>";
+    });
+    h += '</div><button type="button" class="big-btn btn-grad" data-act="culture-to-quiz">開始答理解題（3 題）</button>';
+  } else if (cultureSt.phase === "quiz") {
+    var q = s.questions[cultureSt.qIdx];
     h += '<div class="glow-border" style="margin-top:16px;padding:20px">' +
-      '<p style="margin:0;font-size:12px;font-weight:700" class="dim">第 ' + (cultureSt.idx + 1) + " / " + CULTURE_ITEMS.length + " 題 · 已啱 " + cultureSt.correct + "</p>" +
-      '<button type="button" class="btn-grad" style="margin:16px auto 0;display:flex;height:64px;width:64px;align-items:center;justify-content:center;border-radius:999px" data-act="culture-play" aria-label="播放韓文句子">' + ic("play", 26, "#fff", true) + "</button>" +
-      '<p style="margin:12px 0 0;text-align:center;font-size:14px" class="dim">' + (cultureSt.picked !== null ? esc(item.ko) : "聽完先好揭曉原文") + '</p><div style="margin-top:12px;display:grid;gap:8px">';
-    options.forEach(function (op, oi) {
-      var isRight = op === item.zh;
+      '<p style="margin:0;font-size:12px;font-weight:700" class="dim">理解題 第 ' + (cultureSt.qIdx + 1) + " / " + s.questions.length + " 題 · 已啱 " + cultureSt.correct + "</p>" +
+      '<p style="margin:12px 0 0;font-size:17px;font-weight:700;line-height:1.6">' + esc(q.prompt) + '</p><div style="margin-top:12px;display:grid;gap:8px">';
+    q.options.forEach(function (op, oi) {
+      var isRight = oi === q.answer;
       var isPicked = cultureSt.picked === oi;
       var stl = "background:rgba(255,255,255,.05);border:1px solid var(--border)";
       if (cultureSt.picked !== null && isRight) stl = "background:rgba(52,211,153,.2);border:1px solid #34d399";
       else if (isPicked) stl = "background:rgba(251,113,133,.2);border:1px solid #fb7185";
-      h += '<button type="button" class="opt-btn" style="' + stl + ';padding:10px 12px" data-act="culture-pick" data-oi="' + oi + '" data-right="' + (isRight ? "1" : "0") + '"' + (cultureSt.picked !== null ? " disabled" : "") + ' aria-label="意思選項：' + esc(op) + '">' + esc(op) + "</button>";
+      h += '<button type="button" class="opt-btn" style="' + stl + ';padding:10px 12px" data-act="culture-pick" data-oi="' + oi + '"' + (cultureSt.picked !== null ? " disabled" : "") + ' aria-label="選項：' + esc(op) + '">' + esc(op) + "</button>";
     });
     h += "</div>";
     if (cultureSt.picked !== null) {
-      h += '<button type="button" class="big-btn btn-grad" data-act="culture-next">' + (cultureSt.idx + 1 >= CULTURE_ITEMS.length ? "睇結果" : "下一題") + "</button>";
+      h += '<p style="margin:10px 0 0;font-size:14px;font-weight:700;color:' + (cultureSt.picked === q.answer ? "#6ee7b7" : "#fda4af") + '">' + (cultureSt.picked === q.answer ? "啱咗 ✓" : "唔啱，返去原文嗰步重睇嗰段就會搵到答案。") + "</p>" +
+        '<button type="button" class="big-btn btn-grad" data-act="culture-next-q">' + (cultureSt.qIdx + 1 >= s.questions.length ? "睇成績" : "下一題") + "</button>";
     }
     h += "</div>";
   } else {
-    var msg = cultureSt.correct >= 9 ? "聽力好勁，韓劇對白難唔到你！" : cultureSt.correct >= 6 ? "唔錯，繼續聽多啲就會越嚟越順。" : "唔緊要，去基本知識頁聽多幾次問候語再嚟過。";
+    var msg2 = cultureSt.correct >= 3 ? "全中！今節場景你完全聽得明。" : cultureSt.correct >= 2 ? "唔錯，下一節又係全新場景，繼續嚟。" : "唔緊要，下一節會係新場景新題目，聽多幾節就會順。";
     h += '<div class="glow-border" style="margin-top:16px;padding:20px;text-align:center">' +
-      '<p class="font-display" style="margin:0;font-size:36px;font-weight:700">' + cultureSt.correct + " / " + CULTURE_ITEMS.length + "</p>" +
-      '<p style="margin:4px 0 0;font-size:14px" class="dim">' + msg + "</p>" +
-      '<button type="button" class="ghost-btn" style="margin-top:12px;display:inline-flex;height:44px;align-items:center;gap:8px;border-radius:999px;padding:0 20px;font-weight:700" data-act="culture-restart">' + ic("redo", 16, "#edf1ff") + " 再玩一次</button></div>";
+      '<p style="margin:0;font-size:12px;font-weight:700" class="dim">今節完成 · ' + esc(s.title) + "</p>" +
+      '<p class="font-display" style="margin:6px 0 0;font-size:36px;font-weight:700">' + cultureSt.correct + " / " + s.questions.length + "</p>" +
+      '<p style="margin:4px 0 0;font-size:14px" class="dim">' + msg2 + "</p>" +
+      '<button type="button" class="big-btn btn-grad" data-act="culture-new">' + ic("redo", 16, "#fff") + " 下一節（新場景）</button>" +
+      '<button type="button" class="big-btn ghost-btn" data-act="learn-menu">返去學習中心</button></div>';
   }
   return h + "</div>";
 }
@@ -1400,6 +1906,7 @@ function learnView() {
     case "lesson": return lessonView(ui.lessonId);
     case "honorifics": return honorificsView();
     case "vocab": return vocabMenuView();
+    case "vocabQuiz": return vocabQuizView();
     case "deck": return deckView(ui.deckId);
     case "listening": return listenView();
     case "culture": return cultureView();
@@ -1749,6 +2256,9 @@ function statsView() {
     { label: "等級", value: "LV." + p.level + " " + p.levelTitle },
     { label: "連續學習", value: p.streakDays + " 日" },
     { label: "已學生字", value: p.wordsLearned + " 個" },
+    { label: "詞彙已掌握", value: masteredCount() + " / " + getVocabPool().length + " 詞" },
+    { label: "詞彙練習", value: (S.vocabRoundNum || 0) + " 輪" },
+    { label: "文化沉浸", value: (S.cultureSessions || 0) + " 節" },
     { label: "今日聆聽", value: (p.listenToday || 0) + " 句" },
     { label: "累計聆聽句數", value: (p.listenTotal || 0) + " 句" },
     { label: "完成項目", value: S.completed.length + " 項" },
@@ -1898,25 +2408,56 @@ document.addEventListener("click", function (e) {
       var deck = DECKS.find(function (d) { return d.id === ui.deckId; }) || DECKS[0];
       completeItem("deck-" + deck.id, 15, deck.words.length); render(); break;
     }
-    case "culture-play": {
-      var item = CULTURE_ITEMS[cultureSt.idx];
-      if (item) speakKorean(item.ko);
+    case "vocab-start": startVocabRound(); ui.learnPage = "vocabQuiz"; render(); scrollTop(); break;
+    case "vocab-pick": {
+      if (vocabSt.picked !== null || !vocabSt.qs.length) break;
+      var oi = Number(el.getAttribute("data-oi"));
+      vocabSt.picked = oi;
+      var q = vocabSt.qs[vocabSt.idx];
+      if (!S.vocabStats) S.vocabStats = {};
+      var st = S.vocabStats[q.ko] || { streak: 0, total: 0, wrong: 0 };
+      st.total++;
+      if (oi === q.answer) { st.streak++; vocabSt.correct++; }
+      else { st.streak = 0; st.wrong++; }
+      S.vocabStats[q.ko] = st;
+      saveState();
+      render(); break;
+    }
+    case "vocab-next": {
+      vocabSt.idx++;
+      vocabSt.picked = null;
+      if (vocabSt.idx >= vocabSt.qs.length) {
+        vocabSt.finished = true;
+        if (!vocabSt.xpGiven) { vocabSt.xpGiven = true; addXp(vocabSt.correct * 2); }
+      }
+      render(); scrollTop(); break;
+    }
+    case "culture-play-all": {
+      if (cultureSt.session) speakSequence(cultureSt.session.lines.map(function (l) { return l.ko; }));
       break;
     }
+    case "culture-line": {
+      if (cultureSt.session) { var ln = cultureSt.session.lines[Number(el.getAttribute("data-i"))]; if (ln) speakKorean(ln.ko); }
+      break;
+    }
+    case "culture-to-read": cultureSt.phase = "read"; render(); scrollTop(); break;
+    case "culture-to-quiz": cultureSt.phase = "quiz"; cultureSt.qIdx = 0; cultureSt.picked = null; render(); scrollTop(); break;
     case "culture-pick": {
-      if (cultureSt.picked !== null) break;
+      if (cultureSt.picked !== null || !cultureSt.session) break;
       cultureSt.picked = Number(el.getAttribute("data-oi"));
-      if (el.getAttribute("data-right") === "1") cultureSt.correct++;
+      if (cultureSt.picked === cultureSt.session.questions[cultureSt.qIdx].answer) cultureSt.correct++;
       render(); break;
     }
-    case "culture-next": {
-      var next = cultureSt.idx + 1;
+    case "culture-next-q": {
+      cultureSt.qIdx++;
       cultureSt.picked = null;
-      cultureSt.idx = next;
-      if (next >= CULTURE_ITEMS.length) completeItem("culture-quiz", 15, 0);
-      render(); break;
+      if (cultureSt.qIdx >= cultureSt.session.questions.length) {
+        cultureSt.phase = "done";
+        if (!cultureSt.xpGiven) { cultureSt.xpGiven = true; addXp(cultureSt.correct * 4 + 2); }
+      }
+      render(); scrollTop(); break;
     }
-    case "culture-restart": cultureSt = { idx: 0, picked: null, correct: 0 }; render(); break;
+    case "culture-new": startCultureSession(); render(); scrollTop(); break;
     case "listen-play": if (listenSt.current) speakKorean(listenSt.current.ko); break;
     case "listen-reveal": {
       if (listenSt.current && !listenSt.revealed) { listenSt.revealed = true; recordListen(listenSt.current.ko); }
@@ -1939,6 +2480,8 @@ document.addEventListener("click", function (e) {
       S = defaultState(); S.dailyGoal = goal; S.dailyDate = dayKeyHK(0);
       saveState(); confirmReset = false;
       dlg = null; listenSt.current = null; listenSt.revealed = false;
+      vocabSt = { round: 0, qs: [], idx: 0, picked: null, correct: 0, finished: false, xpGiven: false };
+      cultureSt = { session: null, phase: "listen", qIdx: 0, picked: null, correct: 0, xpGiven: false };
       render(); break;
     }
   }
