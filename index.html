@@ -4,8 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
-    <meta name="build" content="20261229-0517" />
-    <!-- build:20261229-0517 -->
+    <meta name="build" content="20261229-0529" />
+    <!-- build:20261229-0529 -->
     <meta name="theme-color" content="#070b1e" />
     <!-- Web App (PWA)：Safari「加入主畫面」全螢幕開啟 -->
     <meta name="mobile-web-app-capable" content="yes" />
@@ -102,11 +102,15 @@
       .meter-box { margin-top: 10px; border-radius: 12px; padding: 10px 12px; background: rgba(251,77,109,.08); border: 1px solid rgba(251,77,109,.3); }
       .meter-track { height: 10px; flex: 1; overflow: hidden; border-radius: 999px; background: rgba(255,255,255,.08); }
       .meter-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg,#38bdf8,#7c5cff,#fb4d6d); transition: width .1s; width: 0%; }
+      .meter-fill.live-wait { animation: meterwait 1.3s ease-in-out infinite; }
+      .meter-fill.live-sound { animation: metersound .45s ease-in-out infinite; }
+      @keyframes meterwait { 0%, 100% { width: 16%; } 50% { width: 36%; } }
+      @keyframes metersound { 0%, 100% { width: 52%; } 50% { width: 92%; } }
       .pulse-dot { animation: pulsedot 1.6s ease-in-out infinite; }
       @keyframes pulsedot { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
       .wave-bar { animation: wavepulse 1.1s ease-in-out infinite; }
       @keyframes wavepulse { 0%,100% { transform: scaleY(.45); } 50% { transform: scaleY(1); } }
-      @media (prefers-reduced-motion: reduce) { .wave-bar, .pulse-dot { animation: none; } }
+      @media (prefers-reduced-motion: reduce) { .wave-bar, .pulse-dot, .meter-fill.live-wait, .meter-fill.live-sound { animation: none; } }
       .score-box { margin-top: 12px; border-radius: 12px; padding: 12px; background: rgba(255,255,255,.04); border: 1px solid var(--border); }
       .diff-wrap { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 4px 2px; font-size: 18px; line-height: 1.6; }
       .diff-wrap span { border-radius: 4px; padding: 0 2px; }
@@ -214,6 +218,33 @@ function stopStream(stream) {
   if (!stream) return;
   stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
 }
+/* 咪高峰權限狀態快取：頁面載入／首次互動時用 Permissions API 預先查（唔會彈權限窗），
+   咁㩒咪嗰刻如果已知 granted，就可以喺用戶手勢事件入面同步 start 識別，
+   唔使隔住長 async — iOS Safari 隔咗手勢會靜默失敗。 */
+var micPermState = "unknown";
+function refreshMicPermission() {
+  if (!navigator.permissions || !navigator.permissions.query) return;
+  try {
+    navigator.permissions.query({ name: "microphone" }).then(function (st) {
+      micPermState = st.state === "granted" ? "granted" : st.state === "denied" ? "denied" : "unknown";
+      st.onchange = function () {
+        micPermState = st.state === "granted" ? "granted" : st.state === "denied" ? "denied" : "unknown";
+      };
+    }).catch(function () {});
+  } catch (e) {}
+}
+/* 「試咪」專用：攞一次 stream 確認權限，一確認即刻 stop 晒 tracks 完全釋放，
+   絕對唔會留住條串流同 SpeechRecognition 同時運行（iOS 上兩者爭咪就係
+   「錄緊但收唔到音」嘅主因）。 */
+function probeAndRelease() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    return Promise.resolve("unavailable");
+  }
+  return navigator.mediaDevices.getUserMedia({ audio: true }).then(
+    function (stream) { stopStream(stream); micPermState = "granted"; return "granted"; },
+    function () { micPermState = "denied"; return "denied"; }
+  );
+}
 function createLevelMeter(stream, onLevel) {
   var raf = 0, closed = false;
   try {
@@ -260,19 +291,40 @@ function startAudioRecorder(stream) {
 }
 
 var FATAL_SR_ERRORS = { "not-allowed": 1, "service-not-allowed": 1, "audio-capture": 1, "language-not-supported": 1, "bad-grammar": 1 };
+/* iOS Safari 專用策略：
+   - continuous=false 單句模式（iOS 唔真正支援 continuous），onend 後如果用戶
+     仲喺錄音狀態就隔 250ms 自動續接，直到㩒停或者攞到結果。
+   - onaudiostart 看門狗：start 後 2.5 秒內冇 onaudiostart，即係根本冇音訊入到，
+     判定今次啟動失敗，abort + 重啟（最多 2 次），唔等 no-speech。
+   - 停喺「等緊聲」超過 5 秒冇任何聲音／結果，自動重啟一次並顯示重連狀態。
+   - 呢個模組運行期間，外部絕對唔可以同時開 getUserMedia／AudioContext 串流。 */
 function startRecognition(callbacks) {
   var Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!Ctor) return null;
-  var stopped = false, delivered = false, restarts = 0, lastError = "", current = null, finalText = "", ended = false;
-  function finish() { if (ended) return; ended = true; callbacks.onEnd(); }
-  function launch() {
-    if (stopped) return;
-    var rec = new Ctor();
+  var stopped = false, delivered = false, ended = false;
+  var finalText = "", lastError = "", current = null;
+  var audioRetries = 0, stuckRestarts = 0, silentCycles = 0;
+  var timers = [];
+  function later(fn, ms) { var id = setTimeout(fn, ms); timers.push(id); return id; }
+  function clearTimers() { timers.forEach(function (id) { clearTimeout(id); }); timers = []; }
+  function setStage(s) { if (callbacks.onStage) callbacks.onStage(s); }
+  function finish() { if (ended) return; ended = true; clearTimers(); callbacks.onEnd(); }
+  function fail(err) { if (ended) return; callbacks.onError(err); finish(); }
+  function launch(isReconnect) {
+    if (stopped || ended) return;
+    var rec;
+    try { rec = new Ctor(); } catch (e) { fail("start-failed"); return; }
     current = rec;
     rec.lang = "ko-KR";
     rec.interimResults = true;
-    rec.continuous = true;
+    rec.continuous = false;
     rec.maxAlternatives = 1;
+    var gotAudio = false, gotSpeech = false, settled = false;
+    setStage(isReconnect ? "reconnecting" : "waiting");
+    function settle(action) { if (settled) return; settled = true; action(); }
+    rec.onaudiostart = function () { gotAudio = true; setStage("sound"); };
+    rec.onsoundstart = function () { setStage("sound"); };
+    rec.onspeechstart = function () { gotSpeech = true; setStage("speech"); };
     rec.onresult = function (e) {
       var interim = "";
       for (var i = e.resultIndex; i < e.results.length; i++) {
@@ -280,35 +332,72 @@ function startRecognition(callbacks) {
         var text = (item[0] && item[0].transcript) || "";
         if (item.isFinal) finalText += text; else interim += text;
       }
+      if (interim || finalText) setStage("speech");
       if (callbacks.onInterim) callbacks.onInterim((finalText + interim).trim());
     };
-    rec.onerror = function (e) { lastError = e.error; };
+    rec.onerror = function (e) { lastError = e.error || ""; };
     rec.onend = function () {
-      if (stopped) { finish(); return; }
-      var text = finalText.trim();
-      if (text) { delivered = true; callbacks.onResult(text); finish(); return; }
-      if (lastError && FATAL_SR_ERRORS[lastError]) { callbacks.onError(lastError); finish(); return; }
-      if (restarts < 3) { restarts++; lastError = ""; launch(); return; }
-      callbacks.onError(lastError || "no-speech");
-      finish();
+      if (stopped) {
+        var t = finalText.trim();
+        if (t && !delivered) { delivered = true; callbacks.onResult(t); }
+        finish();
+        return;
+      }
+      settle(function () {
+        if (ended) return;
+        var text = finalText.trim();
+        if (text) { delivered = true; callbacks.onResult(text); finish(); return; }
+        if (lastError && FATAL_SR_ERRORS[lastError]) { fail(lastError); return; }
+        if (!gotAudio) {
+          if (audioRetries < 2) { audioRetries++; lastError = ""; setStage("reconnecting"); later(function () { launch(true); }, 300); return; }
+          fail(lastError || "no-speech"); return;
+        }
+        silentCycles++;
+        if (silentCycles > 8) { fail("no-speech"); return; }
+        lastError = "";
+        later(function () { launch(false); }, 250);
+      });
     };
+    later(function () {
+      if (settled || stopped || ended || gotAudio) return;
+      settle(function () {
+        try { rec.abort(); } catch (e) {}
+        if (audioRetries < 2) { audioRetries++; setStage("reconnecting"); later(function () { launch(true); }, 300); }
+        else fail(lastError || "no-speech");
+      });
+    }, 2500);
+    later(function () {
+      if (settled || stopped || ended || gotSpeech || finalText.trim()) return;
+      if (stuckRestarts >= 1) return;
+      stuckRestarts++;
+      settle(function () {
+        try { rec.abort(); } catch (e) {}
+        setStage("reconnecting");
+        later(function () { launch(true); }, 300);
+      });
+    }, 5000);
     try { rec.start(); }
     catch (e) {
-      if (restarts < 3 && !stopped) { restarts++; launch(); }
-      else { callbacks.onError("start-failed"); finish(); }
+      settle(function () {
+        if (stopped || ended) return;
+        if (audioRetries < 2) { audioRetries++; later(function () { launch(true); }, 300); }
+        else fail("start-failed");
+      });
     }
   }
-  launch();
+  launch(false);
   return {
     stop: function () {
       stopped = true;
       var text = finalText.trim();
       if (text && !delivered) { delivered = true; callbacks.onResult(text); }
       try { if (current) current.stop(); } catch (e) {}
-      setTimeout(finish, 600);
+      later(finish, 600);
     }
   };
 }
+refreshMicPermission();
+document.addEventListener("pointerdown", function () { refreshMicPermission(); }, { once: true });
 
 // ------------------------------------------------------------- 發音評分
 function syllablesOf(text) {
@@ -375,7 +464,7 @@ function voiceErrorText(error) {
     case "network":
       return "語音識別服務連唔到（識別係經網絡做嘅）。檢查網絡連線，返到有網絡嘅地方再試，或者用打字輸入。";
     case "no-speech":
-      return "試咗幾次都未收到清晰語音。如果你喺 App 內置瀏覽器，嗰度嘅語音識別好易收唔到聲——跟下面教學用 Safari 開啟會穩好多；而家可以先用打字輸入評分。";
+      return "重試咗幾次都未收到清晰語音。請貼近咪高峰、用正常音量講成句韓文再試；如果喺 App 內置瀏覽器，嗰度嘅語音識別好易收唔到聲——跟下面教學用 Safari 開啟會穩好多；而家可以先用打字輸入評分。";
     default:
       return "語音識別開唔到。建議用 Safari 開啟本頁（見下面教學），或者用打字輸入評分。";
   }
@@ -1070,7 +1159,8 @@ function newCapture(key, target, kind, onScored) {
     recording: false, interim: "", level: 0, error: "", notice: "",
     showType: false, playbackUrl: null, result: null, heard: "", typed: "",
     recHandle: null, audioRec: null, meterOff: null, stream: null,
-    delivered: false, startedAt: 0
+    delivered: false, startedAt: 0,
+    stage: "idle", session: 0, mode: "sr"
   };
   vpInstances[key] = cap;
   return cap;
@@ -1095,63 +1185,123 @@ function capEvaluate(cap, text) {
   render();
   if (cap.onScored) cap.onScored(r.score, text);
 }
+function stageText(cap) {
+  if (cap.mode === "recorder") return cap.level > 0.04 ? "收到聲 ✓" : "未收到聲…";
+  switch (cap.stage) {
+    case "sound": return "收到聲音 ✓";
+    case "speech": return "識別緊你講嘅韓文…";
+    case "reconnecting": return "重新連接咪高峰中…";
+    default: return "已開始錄音，等緊你出聲…";
+  }
+}
+function stageDotColor(cap) {
+  if (cap.mode === "recorder") return "#fb4d6d";
+  if (cap.stage === "sound" || cap.stage === "speech") return "#34d399";
+  if (cap.stage === "reconnecting") return "#fb4d6d";
+  return "#fbbf24";
+}
 function capSetMeterDom(cap) {
   var fill = document.querySelector('[data-meter="' + cap.key + '"]');
-  if (fill) fill.style.width = Math.round(cap.level * 100) + "%";
+  if (fill) {
+    if (cap.mode === "recorder") {
+      fill.className = "meter-fill";
+      fill.style.width = Math.round(cap.level * 100) + "%";
+    } else {
+      /* 識別期間冇並行咪串流，音量條改由識別事件（onaudiostart／onspeechstart）驅動 */
+      fill.style.width = "";
+      fill.className = "meter-fill " + ((cap.stage === "sound" || cap.stage === "speech") ? "live-sound" : "live-wait");
+    }
+  }
+  var dot = document.querySelector('[data-stage-dot="' + cap.key + '"]');
+  if (dot) dot.style.background = stageDotColor(cap);
   var state = document.querySelector('[data-meter-state="' + cap.key + '"]');
-  if (state) state.textContent = cap.level > 0.04 ? "收到聲 ✓" : "未收到聲…";
+  if (state) state.textContent = stageText(cap);
   var inter = document.querySelector('[data-interim="' + cap.key + '"]');
   if (inter) {
     if (cap.interim) { inter.textContent = "聽到：" + cap.interim; inter.style.color = ""; }
-    else { inter.textContent = "對住咪講韓文，音量條有反應即係收到聲；講完撳「停」。"; inter.style.color = "var(--dim)"; }
+    else if (cap.mode === "recorder") { inter.textContent = "對住咪講韓文，音量條有反應即係收到聲；講完撳「停」。"; inter.style.color = "var(--dim)"; }
+    else { inter.textContent = "對住咪講成句韓文，講完停頓少少就會自動評分；想即刻完就撳「停」。"; inter.style.color = "var(--dim)"; }
   }
 }
+/* 正式識別：呢一刻開始，頁面唔會持有任何 getUserMedia／AudioContext 串流，
+   等 SpeechRecognition 獨佔咪高峰（修「錄緊但收唔到音」嘅主因）。 */
+function beginRecognition(cap, session) {
+  var handle = startRecognition({
+    onStage: function (stage) { if (cap.session !== session) return; cap.stage = stage; capSetMeterDom(cap); },
+    onInterim: function (text) { if (cap.session !== session) return; cap.interim = text; capSetMeterDom(cap); },
+    onResult: function (text) {
+      if (cap.session !== session || cap.delivered) return;
+      cap.delivered = true;
+      capEvaluate(cap, text);
+    },
+    onError: function (err) { if (cap.session !== session) return; cap.error = voiceErrorText(err); cap.showType = true; },
+    onEnd: function () { if (cap.session !== session) return; cap.recording = false; cap.recHandle = null; capCleanup(cap); render(); }
+  });
+  if (!handle) {
+    cap.recording = false; capCleanup(cap);
+    cap.error = "語音識別開唔到。建議用 Safari 開啟本頁，或者用打字輸入。";
+    cap.showType = true; render(); return;
+  }
+  cap.recHandle = handle;
+  cap.recording = true;
+  render();
+}
+/* 錄音後備模式（冇語音識別先用）：得呢個模式可以開咪串流做音量條＋MediaRecorder，
+   因為佢唔會同 SpeechRecognition 同時運行。 */
+function startRecorderMode(cap, session) {
+  probeMicrophone().then(function (probe) {
+    if (cap.session !== session) { stopStream(probe.stream); return; }
+    if (probe.status === "denied") {
+      cap.error = voiceErrorText("not-allowed"); cap.showType = true; render(); return;
+    }
+    if (!probe.stream) {
+      cap.recording = false;
+      cap.error = "開唔到咪高峰。請用 Safari 開啟本頁，或者用打字輸入。";
+      cap.showType = true; render(); return;
+    }
+    cap.mode = "recorder";
+    cap.stream = probe.stream;
+    cap.meterOff = createLevelMeter(probe.stream, function (lv) { cap.level = lv; capSetMeterDom(cap); });
+    cap.audioRec = startAudioRecorder(probe.stream);
+    cap.recording = true;
+    cap.notice = "呢個瀏覽器冇語音識別功能，而家係錄音模式：講完撳「停」，可以重播自己把聲，再打字輸入你講咗嘅韓文嚟評分。想自動識別評分，請用 Safari 開啟。";
+    render();
+  });
+}
 function capStart(cap) {
+  cap.session++;
+  var session = cap.session;
   cap.error = ""; cap.notice = ""; cap.interim = ""; cap.playbackUrl = null; cap.delivered = false;
+  cap.stage = "waiting"; cap.mode = "sr"; cap.level = 0;
+  /* 先停晒範讀 TTS，唔好等佢佔住音訊通道影響收音 */
   if ("speechSynthesis" in window) { try { window.speechSynthesis.cancel(); } catch (e) {} }
   var canRecognise = recognitionSupported();
   if (!canRecognise && !recorderSupported()) {
     cap.error = "呢個瀏覽器冇語音識別又冇錄音功能。請用 iPhone Safari 開啟本頁（見下面教學），或者直接打字輸入。";
     cap.showType = true; render(); return;
   }
-  probeMicrophone().then(function (probe) {
-    if (probe.status === "denied") {
+  if (!canRecognise) { cap.recording = true; render(); startRecorderMode(cap, session); return; }
+  /* 權限已知 granted：喺用戶手勢事件入面同步 start，唔隔 async（iOS 要求） */
+  if (micPermState === "granted") { beginRecognition(cap, session); return; }
+  if (micPermState === "denied") {
+    cap.error = voiceErrorText("not-allowed"); cap.showType = true; render(); return;
+  }
+  /* 第一次：先試咪攞權限，一攞到即刻釋放晒條串流，等 400ms 先 start 識別，
+     「試咪」同「正式識別」完全分時段，唔會爭咪。 */
+  cap.recording = true;
+  render();
+  probeAndRelease().then(function (status) {
+    if (cap.session !== session) return;
+    if (status === "denied") {
+      cap.recording = false;
       cap.error = voiceErrorText("not-allowed"); cap.showType = true; render(); return;
     }
-    if (probe.stream) {
-      cap.stream = probe.stream;
-      cap.meterOff = createLevelMeter(probe.stream, function (lv) { cap.level = lv; capSetMeterDom(cap); });
-    }
-    cap.recording = true;
-    render();
-    if (!canRecognise) {
-      if (probe.stream) {
-        cap.audioRec = startAudioRecorder(probe.stream);
-        cap.notice = "呢個瀏覽器冇語音識別功能，而家係錄音模式：講完撳「停」，可以重播自己把聲，再打字輸入你講咗嘅韓文嚟評分。想自動識別評分，請用 Safari 開啟。";
-        render();
-      } else {
-        cap.recording = false; capCleanup(cap);
-        cap.error = "開唔到咪高峰。請用 Safari 開啟本頁，或者用打字輸入。";
-        cap.showType = true; render();
-      }
-      return;
-    }
-    var handle = startRecognition({
-      onInterim: function (text) { cap.interim = text; capSetMeterDom(cap); },
-      onResult: function (text) {
-        if (cap.delivered) return;
-        cap.delivered = true;
-        capEvaluate(cap, text);
-      },
-      onError: function (err) { cap.error = voiceErrorText(err); cap.showType = true; },
-      onEnd: function () { cap.recording = false; capCleanup(cap); render(); }
-    });
-    if (!handle) {
-      cap.recording = false; capCleanup(cap);
-      cap.error = "語音識別開唔到。建議用 Safari 開啟本頁，或者用打字輸入。";
+    if (status === "unavailable") {
+      cap.recording = false;
+      cap.error = "開唔到咪高峰。請用 Safari 開啟本頁，或者用打字輸入。";
       cap.showType = true; render(); return;
     }
-    cap.recHandle = handle;
+    setTimeout(function () { if (cap.session === session && cap.recording) beginRecognition(cap, session); }, 400);
   });
 }
 function capStop(cap) {
@@ -1164,7 +1314,10 @@ function capStop(cap) {
     });
     return;
   }
-  if (cap.recHandle) cap.recHandle.stop();
+  if (cap.recHandle) { cap.recHandle.stop(); return; }
+  /* 識別未正式開始（等緊權限／等緊延遲 start）：取消今次 session 嘅待辦啟動 */
+  cap.session++;
+  cap.recording = false; capCleanup(cap); render();
 }
 function voicePracticeHtml(cap, micLabel) {
   var h = '<div><div style="display:flex;align-items:center;gap:8px">' +
@@ -1172,11 +1325,16 @@ function voicePracticeHtml(cap, micLabel) {
     ic("mic", 19, "#fff") + (cap.recording ? "錄緊…撳嚟停" : micLabel) + "</button>" +
     '<button type="button" class="kbd-btn" data-act="vp-type-toggle" data-key="' + cap.key + '" aria-label="切換打字輸入">' + ic("keyboard", 18, "#edf1ff") + "</button></div>";
   if (cap.recording) {
+    var fillCls = cap.mode === "recorder" ? "meter-fill" : "meter-fill " + ((cap.stage === "sound" || cap.stage === "speech") ? "live-sound" : "live-wait");
+    var fillStyle = cap.mode === "recorder" ? ' style="width:' + Math.round(cap.level * 100) + '%"' : "";
+    var hint = cap.interim ? "聽到：" + esc(cap.interim)
+      : cap.mode === "recorder" ? "對住咪講韓文，音量條有反應即係收到聲；講完撳「停」。"
+      : "對住咪講成句韓文，講完停頓少少就會自動評分；想即刻完就撳「停」。";
     h += '<div class="meter-box"><div style="display:flex;align-items:center;gap:8px">' +
-      '<span class="pulse-dot" style="height:8px;width:8px;flex-shrink:0;border-radius:999px;background:#fb4d6d"></span>' +
-      '<div class="meter-track" role="meter" aria-label="咪高峰音量"><div class="meter-fill" data-meter="' + cap.key + '"></div></div>' +
-      '<span style="font-size:11px" class="dim" data-meter-state="' + cap.key + '">未收到聲…</span></div>' +
-      '<p style="margin:6px 0 0;font-size:12px" class="dim" data-interim="' + cap.key + '">對住咪講韓文，音量條有反應即係收到聲；講完撳「停」。</p></div>';
+      '<span class="pulse-dot" data-stage-dot="' + cap.key + '" style="height:8px;width:8px;flex-shrink:0;border-radius:999px;background:' + stageDotColor(cap) + '"></span>' +
+      '<div class="meter-track" role="meter" aria-label="收音狀態"><div class="' + fillCls + '"' + fillStyle + ' data-meter="' + cap.key + '"></div></div>' +
+      '<span style="font-size:11px" class="dim" data-meter-state="' + cap.key + '">' + esc(stageText(cap)) + '</span></div>' +
+      '<p style="margin:6px 0 0;font-size:12px" class="dim" data-interim="' + cap.key + '">' + hint + '</p></div>';
   }
   if (!recognitionSupported()) {
     h += '<p class="warn-text">呢個瀏覽器冇語音識別：可以用錄音模式重播自己把聲，再打字評分；想自動識別，請用 Safari 開啟本頁。</p>';
