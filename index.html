@@ -4,8 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
-    <meta name="build" content="20261229-0557" />
-    <!-- build:20261229-0557 -->
+    <meta name="build" content="20261229-0623" />
+    <!-- build:20261229-0623 -->
     <meta name="theme-color" content="#070b1e" />
     <!-- Web App (PWA)：Safari「加入主畫面」全螢幕開啟 -->
     <meta name="mobile-web-app-capable" content="yes" />
@@ -93,8 +93,6 @@
       .big-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 48px; border-radius: 999px; font-weight: 700; font-size: 15px; margin-top: 12px; }
       .big-btn:disabled { opacity: .4; }
       .ghost-btn { background: rgba(255,255,255,.07); border: 1px solid var(--border); color: var(--text); box-shadow: none; }
-      .mic-btn { display: inline-flex; height: 44px; flex: 1; align-items: center; justify-content: center; gap: 8px; border-radius: 999px; font-weight: 600; color: #fff; background: var(--grad); box-shadow: 0 6px 20px rgba(124,92,255,.45); font-size: 15px; }
-      .mic-btn.rec { background: #e11d48; box-shadow: 0 0 18px rgba(225,29,72,.5); }
       .kbd-btn { display: inline-flex; height: 44px; width: 44px; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 999px; background: rgba(255,255,255,.06); border: 1px solid var(--border); }
       .type-form { display: flex; gap: 8px; margin-top: 8px; }
       .type-form input { height: 44px; min-width: 0; flex: 1; border-radius: 999px; padding: 0 16px; font-size: 14px; outline: none; background: rgba(255,255,255,.06); border: 1px solid var(--border); color: var(--text); }
@@ -178,17 +176,43 @@
 "use strict";
 /* =====================================================================
    鍵燦娜 韓文學習 — 網頁版（靜態單頁）
-   進度以瀏覽器 localStorage 儲存；錄音用 MediaRecorder 真錄音，識別用雲端 Whisper（Groq／OpenAI，API key 由用戶喺「我的」設定，只存 localStorage）。
+   進度以瀏覽器 localStorage 儲存；朗讀用 speechSynthesis（ko-KR），語速由全域 window.__ttsRate 控制（預設 1）。
    ===================================================================== */
 
-// ---------------------------------------------------------------- 語音工具
+// ---------------------------------------------------------------- 語音工具（只朗讀，冇錄音）
+// 語速全域設定：語速控制會寫入 window.__ttsRate 並存 localStorage（key: ttsRate）；
+// 入頁時讀返上次設定。冇指定 rate 嗰陣一律用佢，全 App 所有朗讀共用。
+var TTS_RATES = [0.5, 0.75, 1, 1.25, 1.5];
+(function () {
+  var saved = 1;
+  try { var v = parseFloat(localStorage.getItem("ttsRate")); if (TTS_RATES.indexOf(v) >= 0) saved = v; } catch (e) {}
+  window.__ttsRate = saved;
+})();
+function setTtsRate(r) {
+  if (TTS_RATES.indexOf(r) < 0) return;
+  window.__ttsRate = r;
+  try { localStorage.setItem("ttsRate", String(r)); } catch (e) {}
+}
+function rateLabel(r) { return (r === 1 ? "1" : String(r)) + "×"; }
+function rateControlHtml() {
+  var cur = window.__ttsRate || 1;
+  var h = '<div style="margin-top:14px"><p style="margin:0 0 8px;font-size:13px;font-weight:700" class="dim">朗讀語速（而家 ' + rateLabel(cur) + "）</p>" +
+    '<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px" role="group" aria-label="揀朗讀語速">';
+  TTS_RATES.forEach(function (r) {
+    var on = r === cur;
+    h += '<button type="button" style="height:40px;border-radius:999px;font-size:13px;font-weight:700;' +
+      (on ? "background:var(--grad);color:#fff;border:none" : "background:rgba(255,255,255,.06);border:1px solid var(--border);color:var(--text)") +
+      '" data-act="tts-rate" data-r="' + r + '" aria-pressed="' + on + '" aria-label="語速 ' + rateLabel(r) + '">' + rateLabel(r) + "</button>";
+  });
+  return h + "</div></div>";
+}
 function speakKorean(text, rate) {
   if (!("speechSynthesis" in window)) return false;
   try {
     window.speechSynthesis.cancel();
     var u = new SpeechSynthesisUtterance(text);
     u.lang = "ko-KR";
-    u.rate = rate || 0.92;
+    u.rate = (typeof rate === "number" && rate > 0) ? rate : (window.__ttsRate || 1);
     var voices = window.speechSynthesis.getVoices();
     for (var i = 0; i < voices.length; i++) {
       if (voices[i].lang.toLowerCase().indexOf("ko") === 0) { u.voice = voices[i]; break; }
@@ -210,230 +234,6 @@ function isSafariBrowser() { return /version\/[\d.]+.*safari/i.test(navigator.us
 function likelyInAppBrowser() {
   if (!isIOS() || isStandalone()) return false;
   return !isSafariBrowser();
-}
-function probeMicrophone() {
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    return Promise.resolve({ status: "unavailable", stream: null });
-  }
-  return navigator.mediaDevices.getUserMedia({ audio: true }).then(
-    function (stream) { return { status: "granted", stream: stream }; },
-    function () { return { status: "denied", stream: null }; }
-  );
-}
-function stopStream(stream) {
-  if (!stream) return;
-  stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
-}
-
-/* ------------------------------------------------ 雲端語音識別設定
-   新架構：錄音用裝置本身嘅 MediaRecorder 真錄音，識別就將錄音檔上傳去
-   用戶自己設定嘅雲端 Whisper 服務（Groq／OpenAI），唔再用瀏覽器內置
-   嘅 SpeechRecognition。API key 只存喺呢部裝置嘅 localStorage，
-   唔會寫入程式碼，亦唔會傳去識別供應商以外嘅任何地方。 */
-var STT_LS_KEY = "jiancanna-stt-settings-v1";
-var STT_PROVIDERS = {
-  groq: {
-    name: "Groq",
-    endpoint: "https://api.groq.com/openai/v1/audio/transcriptions",
-    modelsEndpoint: "https://api.groq.com/openai/v1/models",
-    model: "whisper-large-v3-turbo"
-  },
-  openai: {
-    name: "OpenAI",
-    endpoint: "https://api.openai.com/v1/audio/transcriptions",
-    modelsEndpoint: "https://api.openai.com/v1/models",
-    model: "whisper-1"
-  }
-};
-var sttSettings = { provider: "groq", apiKey: "" };
-function loadSttSettings() {
-  try {
-    var raw = localStorage.getItem(STT_LS_KEY);
-    if (raw) {
-      var parsed = JSON.parse(raw);
-      if (parsed && STT_PROVIDERS[parsed.provider]) sttSettings.provider = parsed.provider;
-      if (parsed && typeof parsed.apiKey === "string") sttSettings.apiKey = parsed.apiKey;
-    }
-  } catch (e) {}
-}
-function saveSttSettings() {
-  try { localStorage.setItem(STT_LS_KEY, JSON.stringify(sttSettings)); } catch (e) {}
-}
-function sttProvider() { return STT_PROVIDERS[sttSettings.provider] || STT_PROVIDERS.groq; }
-function sttConfigured() { return sttSettings.apiKey.trim().length > 0; }
-loadSttSettings();
-
-function extForMime(mime) {
-  var m = String(mime || "").toLowerCase();
-  if (m.indexOf("mp4") >= 0 || m.indexOf("m4a") >= 0 || m.indexOf("aac") >= 0) return "mp4";
-  if (m.indexOf("webm") >= 0) return "webm";
-  if (m.indexOf("ogg") >= 0) return "ogg";
-  if (m.indexOf("wav") >= 0) return "wav";
-  if (m.indexOf("mpeg") >= 0 || m.indexOf("mp3") >= 0) return "mp3";
-  return "mp4";
-}
-/* 將錄音檔上傳去雲端識別。成功 resolve 韓文文字；失敗 reject 一個 Error，
-   message 包含 HTTP 狀態同供應商回傳嘅錯誤原文，唔會吞咗變「請重試」。 */
-function transcribeAudio(blob, mimeType) {
-  var prov = sttProvider();
-  var key = sttSettings.apiKey.trim();
-  var fd = new FormData();
-  fd.append("file", blob, "recording." + extForMime(mimeType || blob.type));
-  fd.append("model", prov.model);
-  fd.append("language", "ko");
-  fd.append("response_format", "json");
-  return fetch(prov.endpoint, {
-    method: "POST",
-    headers: { "Authorization": "Bearer " + key },
-    body: fd
-  }).then(function (resp) {
-    return resp.text().then(function (bodyText) {
-      if (!resp.ok) {
-        throw new Error(prov.name + " 識別失敗（HTTP " + resp.status + " " + resp.statusText + "）： " + bodyText.slice(0, 500));
-      }
-      var data;
-      try { data = JSON.parse(bodyText); }
-      catch (e) { throw new Error(prov.name + " 回傳咗唔係 JSON 嘅內容（HTTP " + resp.status + "）： " + bodyText.slice(0, 300)); }
-      return typeof data.text === "string" ? data.text.trim() : "";
-    });
-  }).catch(function (err) {
-    if (err && err.message && err.message.indexOf("HTTP") >= 0) throw err;
-    throw new Error("連唔到 " + prov.name + " 識別服務（網絡錯誤）： " + (err && err.message ? err.message : String(err)));
-  });
-}
-/* 測試連接：用設定咗嘅 key 查詢模型列表，成功／失敗都顯示供應商真實回應。 */
-function testSttConnection() {
-  var prov = sttProvider();
-  var key = sttSettings.apiKey.trim();
-  if (!key) return Promise.resolve({ ok: false, msg: "未輸入 API key，請先貼上 key 再測試。" });
-  return fetch(prov.modelsEndpoint, {
-    method: "GET",
-    headers: { "Authorization": "Bearer " + key }
-  }).then(function (resp) {
-    return resp.text().then(function (bodyText) {
-      if (resp.ok) {
-        var hasModel = bodyText.indexOf(prov.model) >= 0;
-        return { ok: true, msg: prov.name + " 連接成功 ✓（HTTP " + resp.status + "）" + (hasModel ? "，模型列表入面搵到 " + prov.model + "。" : "。") };
-      }
-      return { ok: false, msg: prov.name + " 連接失敗（HTTP " + resp.status + " " + resp.statusText + "）： " + bodyText.slice(0, 500) };
-    });
-  }).catch(function (err) {
-    return { ok: false, msg: "連唔到 " + prov.name + "（網絡錯誤）： " + (err && err.message ? err.message : String(err)) };
-  });
-}
-var sttTestState = { testing: false, msg: "", ok: null };
-
-function createLevelMeter(stream, onLevel) {
-  var raf = 0, closed = false;
-  try {
-    var AC = window.AudioContext || window.webkitAudioContext;
-    var ctx = new AC();
-    if (ctx.resume) { var p = ctx.resume(); if (p && p.catch) p.catch(function () {}); }
-    var source = ctx.createMediaStreamSource(stream);
-    var analyser = ctx.createAnalyser();
-    analyser.fftSize = 512;
-    source.connect(analyser);
-    var buf = new Uint8Array(analyser.fftSize);
-    var tick = function () {
-      if (closed) return;
-      analyser.getByteTimeDomainData(buf);
-      var sum = 0;
-      for (var i = 0; i < buf.length; i++) { var v = (buf[i] - 128) / 128; sum += v * v; }
-      onLevel(Math.min(1, Math.sqrt(sum / buf.length) * 3.2));
-      raf = requestAnimationFrame(tick);
-    };
-    tick();
-    return function () { closed = true; cancelAnimationFrame(raf); if (ctx.close) ctx.close().catch(function () {}); };
-  } catch (e) { return function () {}; }
-}
-function recorderSupported() {
-  return "MediaRecorder" in window && Boolean(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
-}
-function startAudioRecorder(stream) {
-  var chunks = [];
-  var rec = new MediaRecorder(stream);
-  var mimeType = rec.mimeType || "audio/mp4";
-  rec.ondataavailable = function (e) { if (e.data.size > 0) chunks.push(e.data); };
-  rec.start(250);
-  return {
-    mimeType: mimeType,
-    stop: function () {
-      return new Promise(function (resolve) {
-        rec.onstop = function () {
-          if (chunks.length === 0) { resolve(null); return; }
-          var blob = new Blob(chunks, { type: mimeType });
-          resolve({ url: URL.createObjectURL(blob), blob: blob, mimeType: mimeType });
-        };
-        try { rec.stop(); } catch (e) { resolve(null); }
-      });
-    }
-  };
-}
-
-// ------------------------------------------------------------- 發音評分
-function syllablesOf(text) {
-  return Array.from(text.replace(/[\s.,!?…~'"“”‘’·:;()\[\]{}]/g, ""));
-}
-function levenshtein(a, b) {
-  var m = a.length, n = b.length, dp = [], i, j;
-  for (i = 0; i <= m; i++) { dp.push([]); for (j = 0; j <= n; j++) dp[i].push(i === 0 ? j : (j === 0 ? i : 0)); }
-  for (i = 1; i <= m; i++) {
-    for (j = 1; j <= n; j++) {
-      var cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
-    }
-  }
-  return dp;
-}
-function scorePronunciation(target, heard) {
-  var t = syllablesOf(target), h = syllablesOf(heard);
-  if (t.length === 0) return { score: 0, grade: "—", comment: "冇目標句。", diffs: [], wrong: [], missing: [], extra: [] };
-  if (h.length === 0) {
-    return {
-      score: 0, grade: "再試下", comment: "未聽到你講嘢，再試一次，或者用打字輸入。",
-      diffs: t.map(function (s) { return { target: s, heard: null, ok: false }; }),
-      wrong: [], missing: t.slice(), extra: []
-    };
-  }
-  var dp = levenshtein(t, h);
-  var distance = dp[t.length][h.length];
-  var raw = 1 - distance / Math.max(t.length, h.length);
-  var score = Math.max(0, Math.min(100, Math.round(raw * 100)));
-  var reversed = [], extraRev = [], i = t.length, j = h.length;
-  while (i > 0 || j > 0) {
-    if (i > 0 && j > 0 && t[i - 1] === h[j - 1]) { reversed.push({ target: t[i - 1], heard: h[j - 1], ok: true }); i--; j--; }
-    else if (i > 0 && j > 0 && dp[i][j] === dp[i - 1][j - 1] + 1) { reversed.push({ target: t[i - 1], heard: h[j - 1], ok: false }); i--; j--; }
-    else if (i > 0 && dp[i][j] === dp[i - 1][j] + 1) { reversed.push({ target: t[i - 1], heard: null, ok: false }); i--; }
-    else if (j > 0) { extraRev.push(h[j - 1]); j--; }
-    else break;
-  }
-  var diffs = reversed.reverse(), extra = extraRev.reverse(), wrong = [], missing = [];
-  diffs.forEach(function (d) {
-    if (d.ok) return;
-    if (d.heard === null) missing.push(d.target); else wrong.push(d.target + "→" + d.heard);
-  });
-  var grade, comment;
-  if (score >= 90) { grade = "非常準確"; comment = "讀得好準，同標準讀音幾乎一樣，繼續保持！"; }
-  else if (score >= 75) { grade = "唔錯"; comment = "整體好清楚，有幾個音節要留意下面標紅嘅位。"; }
-  else if (score >= 55) { grade = "合格邊緣"; comment = "聽得出大意，但有啲音節讀錯或者漏咗，聽一次範讀再試。"; }
-  else if (score >= 30) { grade = "要多練習"; comment = "同目標句差得比較遠，建議逐詞慢慢讀，注意 받침 尾音同連音。"; }
-  else { grade = "再試下"; comment = "識別到嘅內容同目標句好唔同，可能係咪高峰收音或者讀錯句，聽範讀跟住讀一次。"; }
-  return { score: score, grade: grade, comment: comment, diffs: diffs, wrong: wrong, missing: missing, extra: extra };
-}
-function contentScore(expectedKeywords, heard) {
-  var flat = heard.replace(/\s/g, "");
-  var hits = expectedKeywords.filter(function (k) { return flat.indexOf(k.replace(/\s/g, "")) >= 0; });
-  return { hits: hits, ratio: expectedKeywords.length === 0 ? 1 : hits.length / expectedKeywords.length };
-}
-function voiceErrorText(error) {
-  switch (error) {
-    case "not-allowed":
-      return "咪高峰權限俾唔到，所以錄唔到音。iPhone 請去「設定 → 私隱與保安 → 咪高峰」開返俾 Safari／鍵燦娜；如果而家喺 App 內置瀏覽器入面開，請改用 Safari 開啟本頁再錄。";
-    case "unavailable":
-      return "呢個瀏覽器開唔到咪高峰錄音。請用 iPhone Safari 開啟本頁，或者用打字輸入評分。";
-    default:
-      return "錄音開唔到：" + String(error || "未知錯誤");
-  }
 }
 </script>
 <script>
@@ -497,7 +297,7 @@ const BATCHIM_RULES = [
   "비음화（鼻音化）：ㄱ/ㄷ/ㅂ 收尾遇 ㄴ/ㅁ 會變鼻音。例如 입니다 → [임니다]、국물 → [궁물]。",
   "격음화（激音化）：ㅎ 同 ㄱ/ㄷ/ㅂ 相遇會變送氣音。例如 좋다 → [조타]。",
   "구개음화（口蓋音化）：ㄷ/ㅌ 收尾遇 이 會變 ㅈ/ㅊ。例如 같이 → [가치]、굳이 → [구지]。",
-  "評分標準：發音練習以國立國語院《표준 발음법》嘅標準讀音為準，唔係逐個字母照拼。",
+  "朗讀標準：聆聽同朗讀以國立國語院《표준 발음법》嘅標準讀音為準，唔係逐個字母照拼。",
 ];
 
 // ---------------------------------------------------------------- 基本知識
@@ -856,18 +656,121 @@ const DECKS = [
   },
 ];
 
-// ---------------------------------------------------------------- 發音實驗室
-const LAB_SENTENCES = [
-  { ko: "안녕하세요.", rr: "Annyeonghaseyo.", zh: "你好。", level: "入門" },
-  { ko: "감사합니다.", rr: "Gamsahamnida.", zh: "多謝。", level: "入門" },
-  { ko: "저는 홍콩 사람입니다.", rr: "Jeoneun Hongkong saramimnida.", zh: "我係香港人。", level: "入門" },
-  { ko: "만나서 반갑습니다.", rr: "Mannaseo bangapseumnida.", zh: "好開心認識你。", level: "初級" },
-  { ko: "이거 얼마예요?", rr: "Igeo eolmayeyo?", zh: "呢個幾錢？", level: "初級" },
-  { ko: "화장실이 어디예요?", rr: "Hwajangsiri eodiyeyo?", zh: "洗手間喺邊度？", level: "初級" },
-  { ko: "저는 매일 한국어를 공부해요.", rr: "Jeoneun maeil hangugeoreul gongbuhaeyo.", zh: "我每日都學韓文。", level: "初級" },
-  { ko: "오늘은 날씨가 좋아요.", rr: "Oneureun nalssiga joayo.", zh: "今日天氣好。", level: "初級" },
-  { ko: "어제 친구를 만나서 영화를 봤어요.", rr: "Eoje chingureul mannaseo yeonghwareul bwasseoyo.", zh: "我尋日見朋友睇咗戲。", level: "進階" },
-  { ko: "주말에 같이 커피를 마실까요?", rr: "Jumare gachi keopireul masilkkayo?", zh: "週末一齊飲咖啡好唔好？", level: "進階" },
+// ---------------------------------------------------------------- 句子聆聽：生成器詞庫
+// 每個動詞嘅活用形全部逐個核實（包括不規則：듣다→들어요、걷다→걸어요、
+// 마시다→마셔요、쓰다→써요、보다→봐요、열다→열어요 等），唔靠規則亂拼。
+// fut = -(으)ㄹ 거예요 全形；sugg = -(으)ㄹ까요? 全形；hon = -시- 敬語 해요체。
+const GEN_SUBJS = [
+  { ko: "저", rr: "Jeo", zh: "我", elder: false }, { ko: "친구", rr: "Chingu", zh: "朋友", elder: false },
+  { ko: "어머니", rr: "Eomeoni", zh: "媽媽", elder: true }, { ko: "아버지", rr: "Abeoji", zh: "爸爸", elder: true },
+  { ko: "선생님", rr: "Seonsaengnim", zh: "老師", elder: true }, { ko: "동생", rr: "Dongsaeng", zh: "細佬／細妹", elder: false },
+  { ko: "학생", rr: "Haksaeng", zh: "學生", elder: false }, { ko: "우리", rr: "Uri", zh: "我哋", elder: false }
+];
+const GEN_TIMES = [
+  { ko: "오늘", rr: "Oneul", zh: "今日", tense: "any" }, { ko: "어제", rr: "Eoje", zh: "尋日", tense: "past" },
+  { ko: "내일", rr: "Naeil", zh: "聽日", tense: "future" }, { ko: "지금", rr: "Jigeum", zh: "而家", tense: "present" },
+  { ko: "아침", rr: "Achim", zh: "朝早", tense: "any" }, { ko: "저녁", rr: "Jeonyeok", zh: "夜晚", tense: "any" },
+  { ko: "주말", rr: "Jumal", zh: "週末", tense: "any" }, { ko: "매일", rr: "Maeil", zh: "每日", tense: "present" },
+  { ko: "오후", rr: "Ohu", zh: "下晝", tense: "any" }, { ko: "다음 주", rr: "Daeum ju", zh: "下星期", tense: "future" }
+];
+const GEN_PLACES = [
+  { ko: "학교", rr: "hakgyo", zh: "學校", themes: ["school", "daily"] }, { ko: "집", rr: "jip", zh: "屋企", themes: ["daily", "food"] },
+  { ko: "회사", rr: "hoesa", zh: "公司", themes: ["school", "daily"] }, { ko: "공원", rr: "gongwon", zh: "公園", themes: ["daily", "health", "travel"] },
+  { ko: "도서관", rr: "doseogwan", zh: "圖書館", themes: ["school", "daily"] }, { ko: "식당", rr: "sikdang", zh: "餐廳", themes: ["food", "travel"] },
+  { ko: "카페", rr: "kape", zh: "咖啡店", themes: ["food", "daily"] }, { ko: "시장", rr: "sijang", zh: "市場", themes: ["shopping", "food", "travel"] },
+  { ko: "병원", rr: "byeongwon", zh: "醫院", themes: ["health"] }, { ko: "약국", rr: "yakguk", zh: "藥房", themes: ["health"] },
+  { ko: "영화관", rr: "yeonghwagwan", zh: "戲院", themes: ["daily", "travel"] }, { ko: "가게", rr: "gage", zh: "舖頭", themes: ["shopping"] },
+  { ko: "은행", rr: "eunhaeng", zh: "銀行", themes: ["daily", "travel"] }, { ko: "공항", rr: "gonghang", zh: "機場", themes: ["travel", "transport"] },
+  { ko: "호텔", rr: "hotel", zh: "酒店", themes: ["travel"] }, { ko: "지하철역", rr: "jihacheollyeok", zh: "地鐵站", themes: ["transport", "travel"] },
+  { ko: "바다", rr: "bada", zh: "海邊", themes: ["travel", "weather"] }, { ko: "산", rr: "san", zh: "山", themes: ["travel", "health"] }
+];
+const GEN_OBJS = [
+  { ko: "밥", rr: "bap", zh: "飯", cat: "food", themes: ["food", "daily"] }, { ko: "김치", rr: "gimchi", zh: "泡菜", cat: "food", themes: ["food"] },
+  { ko: "불고기", rr: "bulgogi", zh: "烤肉", cat: "food", themes: ["food"] }, { ko: "비빔밥", rr: "bibimbap", zh: "拌飯", cat: "food", themes: ["food"] },
+  { ko: "빵", rr: "ppang", zh: "麵包", cat: "food", themes: ["food", "shopping"] }, { ko: "사과", rr: "sagwa", zh: "蘋果", cat: "food", themes: ["food", "shopping", "health"] },
+  { ko: "바나나", rr: "banana", zh: "香蕉", cat: "food", themes: ["food", "shopping"] }, { ko: "떡볶이", rr: "tteokbokki", zh: "辣炒年糕", cat: "food", themes: ["food"] },
+  { ko: "냉면", rr: "naengmyeon", zh: "冷麵", cat: "food", themes: ["food"] }, { ko: "과일", rr: "gwail", zh: "生果", cat: "food", themes: ["food", "health", "shopping"] },
+  { ko: "커피", rr: "keopi", zh: "咖啡", cat: "drink", themes: ["food", "daily"] }, { ko: "물", rr: "mul", zh: "水", cat: "drink", themes: ["food", "health", "daily"] },
+  { ko: "우유", rr: "uyu", zh: "牛奶", cat: "drink", themes: ["food", "health"] }, { ko: "주스", rr: "juseu", zh: "果汁", cat: "drink", themes: ["food"] },
+  { ko: "차", rr: "cha", zh: "茶", cat: "drink", themes: ["food", "daily"] },
+  { ko: "책", rr: "chaek", zh: "書", cat: "media", themes: ["school", "daily", "shopping"] }, { ko: "영화", rr: "yeonghwa", zh: "戲", cat: "media", themes: ["daily", "travel"] },
+  { ko: "음악", rr: "eumak", zh: "音樂", cat: "media", themes: ["daily"] }, { ko: "신문", rr: "sinmun", zh: "報紙", cat: "media", themes: ["daily", "school"] },
+  { ko: "드라마", rr: "deurama", zh: "韓劇", cat: "media", themes: ["daily"] }, { ko: "편지", rr: "pyeonji", zh: "信", cat: "media", themes: ["daily", "travel"] },
+  { ko: "사진", rr: "sajin", zh: "相", cat: "media", themes: ["travel", "daily"] },
+  { ko: "문", rr: "mun", zh: "門", cat: "door", themes: ["daily"] }, { ko: "창문", rr: "changmun", zh: "窗", cat: "door", themes: ["daily", "weather"] },
+  { ko: "가방", rr: "gabang", zh: "袋", cat: "item", themes: ["shopping", "travel"] }, { ko: "우산", rr: "usan", zh: "雨傘", cat: "item", themes: ["shopping", "weather"] },
+  { ko: "선물", rr: "seonmul", zh: "禮物", cat: "item", themes: ["shopping", "travel"] },
+  { ko: "옷", rr: "ot", zh: "衫", cat: "clothes", themes: ["shopping"] }, { ko: "티셔츠", rr: "tisyeocheu", zh: "T恤", cat: "clothes", themes: ["shopping"] },
+  { ko: "바지", rr: "baji", zh: "褲", cat: "clothes", themes: ["shopping"] }, { ko: "모자", rr: "moja", zh: "帽", cat: "clothes", themes: ["shopping", "travel"] },
+  { ko: "신발", rr: "sinbal", zh: "鞋", cat: "shoes", themes: ["shopping"] },
+  { ko: "한국어", rr: "hangugeo", zh: "韓文", cat: "study", themes: ["school"] }, { ko: "영어", rr: "yeongeo", zh: "英文", cat: "study", themes: ["school"] },
+  { ko: "수학", rr: "suhak", zh: "數學", cat: "study", themes: ["school"] }, { ko: "숙제", rr: "sukje", zh: "功課", cat: "study", themes: ["school"] },
+  { ko: "친구", rr: "chingu", zh: "朋友", cat: "person", themes: ["daily", "school"] }, { ko: "어머니", rr: "eomeoni", zh: "媽媽", cat: "person", themes: ["daily", "health"] },
+  { ko: "선생님", rr: "seonsaengnim", zh: "老師", cat: "person", themes: ["school"] }, { ko: "동생", rr: "dongsaeng", zh: "細佬／細妹", cat: "person", themes: ["daily"] },
+  { ko: "버스", rr: "beoseu", zh: "巴士", cat: "transport", themes: ["transport", "travel"] }, { ko: "지하철", rr: "jihacheol", zh: "地鐵", cat: "transport", themes: ["transport", "travel"] },
+  { ko: "택시", rr: "taeksi", zh: "的士", cat: "transport", themes: ["transport", "travel"] }, { ko: "자전거", rr: "jajeongeo", zh: "單車", cat: "transport", themes: ["transport", "health"] },
+  { ko: "기차", rr: "gicha", zh: "火車", cat: "transport", themes: ["transport", "travel"] },
+  { ko: "손", rr: "son", zh: "手", cat: "body", themes: ["health", "daily"] }, { ko: "얼굴", rr: "eolgul", zh: "面", cat: "body", themes: ["health", "daily"] },
+  { ko: "약", rr: "yak", zh: "藥", cat: "health", themes: ["health"] }
+];
+// verbs: b=原形 s=詞幹 pres/past/seo/fut/sugg/hon/formal 全形（連 rr），obj=可配受詞類別，keys=指定受詞
+const GEN_VERBS = [
+  { b: "가다", s: "가", sr: "ga", pres: "가요", presRr: "gayo", past: "갔어요", pastRr: "gasseoyo", seo: "가서", seoRr: "gaseo", fut: "갈 거예요", futRr: "gal geoyeyo", sugg: "갈까요", suggRr: "galkkayo", hon: "가세요", honRr: "gaseyo", formal: "갑니다", formalRr: "gamnida", zh: "去", move: true, themes: ["daily", "transport", "travel", "school"] },
+  { b: "오다", s: "오", sr: "o", pres: "와요", presRr: "wayo", past: "왔어요", pastRr: "wasseoyo", seo: "와서", seoRr: "waseo", fut: "올 거예요", futRr: "ol geoyeyo", sugg: "올까요", suggRr: "olkkayo", hon: "오세요", honRr: "oseyo", formal: "옵니다", formalRr: "omnida", zh: "嚟", move: true, themes: ["daily", "travel"] },
+  { b: "먹다", s: "먹", sr: "meok", pres: "먹어요", presRr: "meogeoyo", past: "먹었어요", pastRr: "meogeosseoyo", seo: "먹어서", seoRr: "meogeoseo", fut: "먹을 거예요", futRr: "meogeul geoyeyo", sugg: "먹을까요", suggRr: "meogeulkkayo", hon: "드세요", honRr: "deuseyo", formal: "먹습니다", formalRr: "meokseumnida", zh: "食", obj: ["food"], themes: ["food", "daily", "health"] },
+  { b: "마시다", s: "마시", sr: "masi", pres: "마셔요", presRr: "masyeoyo", past: "마셨어요", pastRr: "masyeosseoyo", seo: "마셔서", seoRr: "masyeoseo", fut: "마실 거예요", futRr: "masil geoyeyo", sugg: "마실까요", suggRr: "masilkkayo", hon: "드세요", honRr: "deuseyo", formal: "마십니다", formalRr: "masimnida", zh: "飲", obj: ["drink", "health"], themes: ["food", "daily", "health"] },
+  { b: "사다", s: "사", sr: "sa", pres: "사요", presRr: "sayo", past: "샀어요", pastRr: "sasseoyo", seo: "사서", seoRr: "saseo", fut: "살 거예요", futRr: "sal geoyeyo", sugg: "살까요", suggRr: "salkkayo", hon: "사세요", honRr: "saseyo", formal: "삽니다", formalRr: "samnida", zh: "買", obj: ["food", "drink", "item", "clothes", "shoes", "media"], themes: ["shopping", "food", "travel"] },
+  { b: "보다", s: "보", sr: "bo", pres: "봐요", presRr: "bwayo", past: "봤어요", pastRr: "bwasseoyo", seo: "봐서", seoRr: "bwaseo", fut: "볼 거예요", futRr: "bol geoyeyo", sugg: "볼까요", suggRr: "bolkkayo", hon: "보세요", honRr: "boseyo", formal: "봅니다", formalRr: "bomnida", zh: "睇", obj: ["media"], themes: ["daily", "travel", "school"] },
+  { b: "읽다", s: "읽", sr: "ik", pres: "읽어요", presRr: "ilgeoyo", past: "읽었어요", pastRr: "ilgeosseoyo", seo: "읽어서", seoRr: "ilgeoseo", fut: "읽을 거예요", futRr: "ilgeul geoyeyo", sugg: "읽을까요", suggRr: "ilgeulkkayo", hon: "읽으세요", honRr: "ilgeuseyo", formal: "읽습니다", formalRr: "ikseumnida", zh: "讀", obj: ["media"], keys: ["책", "신문", "편지"], themes: ["school", "daily"] },
+  { b: "쓰다", s: "쓰", sr: "sseu", pres: "써요", presRr: "sseoyo", past: "썼어요", pastRr: "sseosseoyo", seo: "써서", seoRr: "sseoseo", fut: "쓸 거예요", futRr: "sseul geoyeyo", sugg: "쓸까요", suggRr: "sseulkkayo", hon: "쓰세요", honRr: "sseuseyo", formal: "씁니다", formalRr: "sseumnida", zh: "寫", obj: ["media"], keys: ["편지", "책"], themes: ["school", "daily"] },
+  { b: "듣다", s: "듣", sr: "deut", pres: "들어요", presRr: "deureoyo", past: "들었어요", pastRr: "deureosseoyo", seo: "들어서", seoRr: "deureoseo", fut: "들을 거예요", futRr: "deureul geoyeyo", sugg: "들을까요", suggRr: "deureulkkayo", hon: "들으세요", honRr: "deureuseyo", formal: "듣습니다", formalRr: "deutseumnida", zh: "聽", obj: ["media"], keys: ["음악"], themes: ["daily", "school"] },
+  { b: "만나다", s: "만나", sr: "manna", pres: "만나요", presRr: "mannayo", past: "만났어요", pastRr: "mannasseoyo", seo: "만나서", seoRr: "mannaseo", fut: "만날 거예요", futRr: "mannal geoyeyo", sugg: "만날까요", suggRr: "mannalkkayo", hon: "만나세요", honRr: "mannaseyo", formal: "만납니다", formalRr: "mannamnida", zh: "見", obj: ["person"], themes: ["daily", "school", "travel"] },
+  { b: "공부하다", s: "공부하", sr: "gongbuha", pres: "공부해요", presRr: "gongbuhaeyo", past: "공부했어요", pastRr: "gongbuhaesseoyo", seo: "공부해서", seoRr: "gongbuhaeseo", fut: "공부할 거예요", futRr: "gongbuhal geoyeyo", sugg: "공부할까요", suggRr: "gongbuhalkkayo", hon: "공부하세요", honRr: "gongbuhaseyo", formal: "공부합니다", formalRr: "gongbuhamnida", zh: "學習", obj: ["study"], themes: ["school"] },
+  { b: "하다", s: "하", sr: "ha", pres: "해요", presRr: "haeyo", past: "했어요", pastRr: "haesseoyo", seo: "해서", seoRr: "haeseo", fut: "할 거예요", futRr: "hal geoyeyo", sugg: "할까요", suggRr: "halkkayo", hon: "하세요", honRr: "haseyo", formal: "합니다", formalRr: "hamnida", zh: "做", obj: ["study"], keys: ["숙제"], themes: ["school", "daily"] },
+  { b: "일하다", s: "일하", sr: "ilha", pres: "일해요", presRr: "ilhaeyo", past: "일했어요", pastRr: "ilhaesseoyo", seo: "일해서", seoRr: "ilhaeseo", fut: "일할 거예요", futRr: "ilhal geoyeyo", sugg: "일할까요", suggRr: "ilhal kkayo".replace(" ", ""), hon: "일하세요", honRr: "ilhaseyo", formal: "일합니다", formalRr: "ilhamnida", zh: "工作", themes: ["school", "daily"] },
+  { b: "쉬다", s: "쉬", sr: "swi", pres: "쉬어요", presRr: "swieoyo", past: "쉬었어요", pastRr: "swieosseoyo", seo: "쉬어서", seoRr: "swieoseo", fut: "쉴 거예요", futRr: "swil geoyeyo", sugg: "쉴까요", suggRr: "swilkkayo", hon: "쉬세요", honRr: "swiseyo", formal: "쉽니다", formalRr: "swimnida", zh: "休息", themes: ["daily", "health"] },
+  { b: "자다", s: "자", sr: "ja", pres: "자요", presRr: "jayo", past: "잤어요", pastRr: "jasseoyo", seo: "자서", seoRr: "jaseo", fut: "잘 거예요", futRr: "jal geoyeyo", sugg: "잘까요", suggRr: "jalkkayo", hon: "주무세요", honRr: "jumuseyo", formal: "잡니다", formalRr: "jamnida", zh: "瞓覺", themes: ["daily", "health"] },
+  { b: "운동하다", s: "운동하", sr: "undongha", pres: "운동해요", presRr: "undonghaeyo", past: "운동했어요", pastRr: "undonghaesseoyo", seo: "운동해서", seoRr: "undonghaeseo", fut: "운동할 거예요", futRr: "undonghal geoyeyo", sugg: "운동할까요", suggRr: "undonghalkkayo", hon: "운동하세요", honRr: "undonghaseyo", formal: "운동합니다", formalRr: "undonghamnida", zh: "做運動", themes: ["health", "daily"] },
+  { b: "요리하다", s: "요리하", sr: "yoriha", pres: "요리해요", presRr: "yorihaeyo", past: "요리했어요", pastRr: "yorihaesseoyo", seo: "요리해서", seoRr: "yorihaeseo", fut: "요리할 거예요", futRr: "yorihal geoyeyo", sugg: "요리할까요", suggRr: "yorihalkkayo", hon: "요리하세요", honRr: "yorihaseyo", formal: "요리합니다", formalRr: "yorihamnida", zh: "煮嘢食", obj: ["food"], themes: ["food"] },
+  { b: "청소하다", s: "청소하", sr: "cheongsoha", pres: "청소해요", presRr: "cheongsohaeyo", past: "청소했어요", pastRr: "cheongsohaesseoyo", seo: "청소해서", seoRr: "cheongsohaeseo", fut: "청소할 거예요", futRr: "cheongsohal geoyeyo", sugg: "청소할까요", suggRr: "cheongsohalkkayo", hon: "청소하세요", honRr: "cheongsohaseyo", formal: "청소합니다", formalRr: "cheongsohamnida", zh: "打掃", themes: ["daily"] },
+  { b: "전화하다", s: "전화하", sr: "jeonhwaha", pres: "전화해요", presRr: "jeonhwahaeyo", past: "전화했어요", pastRr: "jeonhwahaesseoyo", seo: "전화해서", seoRr: "jeonhwahaeseo", fut: "전화할 거예요", futRr: "jeonhwahal geoyeyo", sugg: "전화할까요", suggRr: "jeonhwahalkkayo", hon: "전화하세요", honRr: "jeonhwahaseyo", formal: "전화합니다", formalRr: "jeonhwahamnida", zh: "打電話", themes: ["daily", "travel"] },
+  { b: "타다", s: "타", sr: "ta", pres: "타요", presRr: "tayo", past: "탔어요", pastRr: "tasseoyo", seo: "타서", seoRr: "taseo", fut: "탈 거예요", futRr: "tal geoyeyo", sugg: "탈까요", suggRr: "talkkayo", hon: "타세요", honRr: "taseyo", formal: "탑니다", formalRr: "tamnida", zh: "搭", obj: ["transport"], themes: ["transport", "travel"] },
+  { b: "걷다", s: "걷", sr: "geot", pres: "걸어요", presRr: "georeoyo", past: "걸었어요", pastRr: "georeosseoyo", seo: "걸어서", seoRr: "georeoseo", fut: "걸을 거예요", futRr: "georeul geoyeyo", sugg: "걸을까요", suggRr: "georeulkkayo", hon: "걸으세요", honRr: "georeuseyo", formal: "걷습니다", formalRr: "geotseumnida", zh: "行路", themes: ["transport", "health", "travel"] },
+  { b: "열다", s: "열", sr: "yeol", pres: "열어요", presRr: "yeoreoyo", past: "열었어요", pastRr: "yeoreosseoyo", seo: "열어서", seoRr: "yeoreoseo", fut: "열 거예요", futRr: "yeol geoyeyo", sugg: "열까요", suggRr: "yeolkkayo", hon: "여세요", honRr: "yeoseyo", formal: "엽니다", formalRr: "yeomnida", zh: "開", obj: ["door"], themes: ["daily"] },
+  { b: "닫다", s: "닫", sr: "dat", pres: "닫아요", presRr: "dadayo", past: "닫았어요", pastRr: "dadasseoyo", seo: "닫아서", seoRr: "dadaseo", fut: "닫을 거예요", futRr: "dadeul geoyeyo", sugg: "닫을까요", suggRr: "dadeulkkayo", hon: "닫으세요", honRr: "dadeuseyo", formal: "닫습니다", formalRr: "datseumnida", zh: "閂", obj: ["door"], themes: ["daily"] },
+  { b: "입다", s: "입", sr: "ip", pres: "입어요", presRr: "ibeoyo", past: "입었어요", pastRr: "ibeosseoyo", seo: "입어서", seoRr: "ibeoseo", fut: "입을 거예요", futRr: "ibeul geoyeyo", sugg: "입을까요", suggRr: "ibeulkkayo", hon: "입으세요", honRr: "ibeuseyo", formal: "입습니다", formalRr: "ipseumnida", zh: "著", obj: ["clothes"], themes: ["shopping", "daily"] },
+  { b: "신다", s: "신", sr: "sin", pres: "신어요", presRr: "sineoyo", past: "신었어요", pastRr: "sineosseoyo", seo: "신어서", seoRr: "sineoseo", fut: "신을 거예요", futRr: "sineul geoyeyo", sugg: "신을까요", suggRr: "sineulkkayo", hon: "신으세요", honRr: "sineuseyo", formal: "신습니다", formalRr: "sinseumnida", zh: "著（鞋）", obj: ["shoes"], themes: ["shopping"] },
+  { b: "씻다", s: "씻", sr: "ssit", pres: "씻어요", presRr: "ssiseoyo", past: "씻었어요", pastRr: "ssiseosseoyo", seo: "씻어서", seoRr: "ssiseoseo", fut: "씻을 거예요", futRr: "ssiseul geoyeyo", sugg: "씻을까요", suggRr: "ssiseulkkayo", hon: "씻으세요", honRr: "ssiseuseyo", formal: "씻습니다", formalRr: "ssitseumnida", zh: "洗", obj: ["body"], themes: ["health", "daily"] }
+];
+const GEN_ADJS = [
+  { b: "좋다", pres: "좋아요", presRr: "joayo", past: "좋았어요", pastRr: "joasseoyo", zh: "好", cats: ["weather", "food", "media", "item", "place", "study"] },
+  { b: "맛있다", pres: "맛있어요", presRr: "masisseoyo", past: "맛있었어요", pastRr: "masisseosseoyo", zh: "好食", cats: ["food"] },
+  { b: "비싸다", pres: "비싸요", presRr: "bissayo", past: "비쌌어요", pastRr: "bissasseoyo", zh: "貴", cats: ["food", "item", "clothes", "shoes"] },
+  { b: "싸다", pres: "싸요", presRr: "ssayo", past: "쌌어요", pastRr: "ssasseoyo", zh: "平", cats: ["food", "item", "clothes", "shoes"] },
+  { b: "크다", pres: "커요", presRr: "keoyo", past: "컸어요", pastRr: "keosseoyo", zh: "大", cats: ["item", "place", "clothes"] },
+  { b: "작다", pres: "작아요", presRr: "jagayo", past: "작았어요", pastRr: "jagasseoyo", zh: "細", cats: ["item", "place", "clothes"] },
+  { b: "덥다", pres: "더워요", presRr: "deowoyo", past: "더웠어요", pastRr: "deowosseoyo", zh: "熱", cats: ["weather"] },
+  { b: "춥다", pres: "추워요", presRr: "chuwoyo", past: "추웠어요", pastRr: "chuwosseoyo", zh: "凍", cats: ["weather"] },
+  { b: "바쁘다", pres: "바빠요", presRr: "bappayo", past: "바빴어요", pastRr: "bappasseoyo", zh: "忙", cats: ["person"] },
+  { b: "재미있다", pres: "재미있어요", presRr: "jaemiisseoyo", past: "재미있었어요", pastRr: "jaemiisseosseoyo", zh: "有趣", cats: ["media", "study"] },
+  { b: "어렵다", pres: "어려워요", presRr: "eoryeowoyo", past: "어려웠어요", pastRr: "eoryeowosseoyo", zh: "難", cats: ["study"] },
+  { b: "쉽다", pres: "쉬워요", presRr: "swiwoyo", past: "쉬웠어요", pastRr: "swiwosseoyo", zh: "容易", cats: ["study"] },
+  { b: "많다", pres: "많아요", presRr: "manayo", past: "많았어요", pastRr: "manasseoyo", zh: "多", cats: ["person", "item", "food"] },
+  { b: "깨끗하다", pres: "깨끗해요", presRr: "kkaekkeuthaeyo", past: "깨끗했어요", pastRr: "kkaekkeuthaesseoyo", zh: "乾淨", cats: ["place", "item"] },
+  { b: "조용하다", pres: "조용해요", presRr: "joyonghaeyo", past: "조용했어요", pastRr: "joyonghaesseoyo", zh: "寧靜", cats: ["place"] }
+];
+const GEN_WEATHER = [
+  { subj: "비가", subjRr: "Biga", pres: "와요", presRr: "wayo", past: "왔어요", pastRr: "wasseoyo", fut: "올 거예요", futRr: "ol geoyeyo", zhPres: "落雨", zhPast: "落咗雨", zhFut: "會落雨" },
+  { subj: "눈이", subjRr: "Nuni", pres: "와요", presRr: "wayo", past: "왔어요", pastRr: "wasseoyo", fut: "올 거예요", futRr: "ol geoyeyo", zhPres: "落雪", zhPast: "落咗雪", zhFut: "會落雪" },
+  { subj: "바람이", subjRr: "Barami", pres: "불어요", presRr: "bureoyo", past: "불었어요", pastRr: "bureosseoyo", fut: "불 거예요", futRr: "bul geoyeyo", zhPres: "吹風", zhPast: "吹咗風", zhFut: "會吹風" },
+  { subj: "날씨가", subjRr: "Nalssiga", pres: "좋아요", presRr: "joayo", past: "좋았어요", pastRr: "joasseoyo", fut: "좋을 거예요", futRr: "joeul geoyeyo", zhPres: "天氣好", zhPast: "天氣好", zhFut: "天氣會好" },
+  { subj: "날씨가", subjRr: "Nalssiga", pres: "더워요", presRr: "deowoyo", past: "더웠어요", pastRr: "deowosseoyo", fut: "더울 거예요", futRr: "deoul geoyeyo", zhPres: "天氣熱", zhPast: "天氣熱", zhFut: "天氣會熱" },
+  { subj: "날씨가", subjRr: "Nalssiga", pres: "추워요", presRr: "chuwoyo", past: "추웠어요", pastRr: "chuwosseoyo", fut: "추울 거예요", futRr: "chuul geoyeyo", zhPres: "天氣凍", zhPast: "天氣凍", zhFut: "天氣會凍" },
+  { subj: "날씨가", subjRr: "Nalssiga", pres: "맑아요", presRr: "malgayo", past: "맑았어요", pastRr: "malgasseoyo", fut: "맑을 거예요", futRr: "malgeul geoyeyo", zhPres: "天氣晴朗", zhPast: "天氣晴朗", zhFut: "天氣會晴朗" }
+];
+const GEN_THEMES = [
+  { id: "all", zh: "全部主題" }, { id: "daily", zh: "日常" }, { id: "food", zh: "飲食" }, { id: "shopping", zh: "購物" },
+  { id: "transport", zh: "交通" }, { id: "school", zh: "學校工作" }, { id: "weather", zh: "天氣" }, { id: "health", zh: "健康" }, { id: "travel", zh: "旅遊" }
 ];
 
 // ---------------------------------------------------------------- 對答情境
@@ -942,7 +845,7 @@ const TUTOR_KB = [
 "use strict";
 /* =====================================================================
    進度儲存（localStorage）— 邏輯照原版伺服器：每日重置、連續日數、
-   完成項目只俾一次 XP、評分 XP 6/4/2、等級 = XP/300（上限 LV.9）。
+   完成項目只俾一次 XP、聆聽揭開答案 +3 XP、等級 = XP/300（上限 LV.9）。
    ===================================================================== */
 var LS_KEY = "jiancanna-korean-web-v1";
 function dayKeyHK(offsetDays) {
@@ -957,7 +860,7 @@ function defaultState() {
   return {
     totalXp: 0, dailyXp: 0, dailyDate: "", dailyGoal: 45,
     streakDays: 0, lastStudyDate: "", wordsLearned: 0, speakingSeconds: 0,
-    completed: [], scores: []
+    completed: [], scores: [], listenTotal: 0, listenToday: 0, listenDate: "", listenRecent: []
   };
 }
 var S = defaultState();
@@ -974,13 +877,15 @@ function loadState() {
   } catch (e) {}
   var today = dayKeyHK(0);
   if (S.dailyDate !== today) { S.dailyXp = 0; S.dailyDate = today; saveState(); }
+  if (S.listenDate !== today) { S.listenToday = 0; S.listenDate = today; saveState(); }
+  if (!Array.isArray(S.listenRecent)) S.listenRecent = [];
 }
 var LEVEL_TITLES = ["", "입문 (入門)", "초급 (初級)", "初級進階（TOPIK I）", "TOPIK 2 準備", "중급 入門 (TOPIK 3)", "중급 (TOPIK 3)", "중급 심화 (TOPIK 4)", "고급 入門 (TOPIK 5)", "고급 (TOPIK 6)"];
 function progress() {
   var level = Math.min(9, Math.floor(S.totalXp / 300) + 1);
   return {
     totalXp: S.totalXp, dailyXp: S.dailyXp, dailyGoal: S.dailyGoal, streakDays: S.streakDays,
-    wordsLearned: S.wordsLearned, speakingMinutes: Math.round(S.speakingSeconds / 60),
+    wordsLearned: S.wordsLearned, speakingMinutes: Math.round(S.speakingSeconds / 60), listenTotal: S.listenTotal || 0, listenToday: S.listenToday || 0,
     level: level, levelTitle: LEVEL_TITLES[level] || ""
   };
 }
@@ -1004,21 +909,21 @@ function completeItem(key, xp, words) {
   saveState();
   return true;
 }
-var scoreSeq = 0;
-function recordScore(kind, target, recognized, score, seconds) {
-  scoreSeq++;
-  S.scores.unshift({ id: Date.now() + "-" + scoreSeq, kind: kind, target: target, recognized: recognized, score: score, createdAt: new Date().toISOString() });
-  if (S.scores.length > 30) S.scores = S.scores.slice(0, 30);
-  var xp = score >= 80 ? 6 : score >= 50 ? 4 : 2;
-  addXp(xp, { speakingSeconds: seconds });
+function recordListen(ko) {
+  var today = dayKeyHK(0);
+  if (S.listenDate !== today) { S.listenToday = 0; S.listenDate = today; }
+  S.listenTotal = (S.listenTotal || 0) + 1;
+  S.listenToday = (S.listenToday || 0) + 1;
+  if (!Array.isArray(S.listenRecent)) S.listenRecent = [];
+  S.listenRecent.push(ko);
+  if (S.listenRecent.length > 50) S.listenRecent = S.listenRecent.slice(S.listenRecent.length - 50);
+  addXp(3);
   saveState();
 }
-
 /* ---------------------------------------------------------------- 圖示 */
 function ic(name, size, color, fill) {
   var paths = {
     volume: '<path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>',
-    mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/>',
     keyboard: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M18 14h.01M9 14h6"/>',
     search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>',
     sparkles: '<path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3Z"/>',
@@ -1084,257 +989,14 @@ function installGuide() {
   }
   var inApp = likelyInAppBrowser();
   var mid = inApp
-    ? '<p style="margin:4px 0 0;font-size:14px;line-height:1.6;color:#fcd34d">你而家喺 App 內置瀏覽器入面，嗰度開咪錄音可能俾系統限制。請改用 iPhone Safari 開啟本頁，再加入主畫面，好似 App 咁用。</p>'
-    : '<p style="margin:4px 0 0;font-size:14px;line-height:1.6" class="dim">將鍵燦娜加入 iPhone 主畫面，之後全螢幕開啟，好似真 App 咁用；錄音同雲端識別評分都喺呢個模式最順。</p>';
+    ? '<p style="margin:4px 0 0;font-size:14px;line-height:1.6;color:#fcd34d">你而家喺 App 內置瀏覽器入面，韓文朗讀可能俾系統限制。請改用 iPhone Safari 開啟本頁，再加入主畫面，好似 App 咁用。</p>'
+    : '<p style="margin:4px 0 0;font-size:14px;line-height:1.6" class="dim">將鍵燦娜加入 iPhone 主畫面，之後全螢幕開啟，好似真 App 咁用；韓文朗讀喺呢個模式最順。</p>';
   return '<div class="glow-border" style="margin-top:16px;padding:16px">' +
     '<p style="margin:0;font-size:15px;font-weight:700">用 Safari 開啟＋加入主畫面</p>' + mid +
     '<ol style="margin:10px 0 0;padding-left:20px;font-size:14px;line-height:1.7">' +
     '<li><b class="sky">步驟 1</b>：用 Safari 開住本頁，撳瀏覽器嘅「分享」掣（方框加向上箭嘴）</li>' +
     '<li><b class="sky">步驟 2</b>：喺分享選單揀「加入主畫面」</li>' +
     '<li><b class="sky">步驟 3</b>：撳右上角「加入」，之後喺主畫面撳「鍵燦娜」圖示開啟</li></ol></div>';
-}
-function scoreView(result, heard) {
-  var color = result.score >= 75 ? "#34d399" : result.score >= 55 ? "#fbbf24" : "#fb7185";
-  var diffs = result.diffs.map(function (d) {
-    var st = d.ok
-      ? "color:#a7f3d0;background:rgba(52,211,153,.12)"
-      : d.heard === null
-        ? "color:#fcd34d;background:rgba(251,191,36,.14);text-decoration:underline dotted"
-        : "color:#fda4af;background:rgba(251,113,133,.14)";
-    return '<span style="' + st + '">' + esc(d.target) + "</span>";
-  }).join("");
-  var h = '<div class="score-box"><div style="display:flex;align-items:center;gap:12px">' +
-    '<span class="font-display" style="font-size:30px;font-weight:700;color:' + color + '">' + result.score + "</span>" +
-    '<div><p style="margin:0;font-size:14px;font-weight:600;color:' + color + '">' + esc(result.grade) + "</p>" +
-    '<p style="margin:0;font-size:12px" class="dim">你講咗：' + esc(heard || "（冇識別到）") + "</p></div></div>" +
-    '<p class="diff-wrap" aria-label="逐音節對照">' + diffs + "</p>" +
-    '<p style="margin:4px 0 0;font-size:12px" class="dim"><span style="color:#a7f3d0">綠＝啱</span> · <span style="color:#fda4af">紅＝讀錯（目標→你讀）</span> · <span style="color:#fcd34d">黃＝漏咗</span></p>';
-  if (result.wrong.length) h += '<p style="margin:4px 0 0;font-size:14px">讀錯音節：' + esc(result.wrong.join("、")) + "</p>";
-  if (result.missing.length) h += '<p style="margin:0;font-size:14px">漏咗音節：' + esc(result.missing.join("、")) + "</p>";
-  if (result.extra.length) h += '<p style="margin:0;font-size:14px">多咗音節：' + esc(result.extra.join("、")) + "</p>";
-  h += '<p style="margin:4px 0 0;font-size:14px" class="dim">' + esc(result.comment) + "</p></div>";
-  return h;
-}
-
-/* ------------------------------------------------- 語音練習（真錄音＋雲端識別評分）
-   流程：撳咪 → getUserMedia + MediaRecorder 真錄音（AnalyserNode 出真音量，
-   出聲先郁、靜就停）→ 撳「完成」→ 停錄、可即刻重播 → 將錄音檔上傳去
-   「我的」入面設定嘅雲端 Whisper 識別 → 攞返韓文文字 → 逐音節比對評分。
-   全程唔用瀏覽器內置 SpeechRecognition。 */
-var vpSeq = 0;
-var vpInstances = {};
-function newCapture(key, target, kind, onScored) {
-  var cap = {
-    key: key, target: target, kind: kind, onScored: onScored,
-    recording: false, transcribing: false, level: 0, error: "", notice: "",
-    showType: false, playbackUrl: null, audioBlob: null, audioMime: "",
-    result: null, heard: "", typed: "",
-    audioRec: null, meterOff: null, stream: null,
-    startedAt: 0, durationSec: 0, session: 0, uiTimer: null,
-    eqHeights: [6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6]
-  };
-  vpInstances[key] = cap;
-  return cap;
-}
-function getCapture(key, target, kind, onScored) {
-  var cap = vpInstances[key];
-  if (!cap || cap.target !== target) cap = newCapture(key, target, kind, onScored);
-  cap.onScored = onScored;
-  return cap;
-}
-function capCleanup(cap) {
-  /* 完全釋放錄音資源：停 UI 計時、關音量監測、stop 晒咪串流 tracks，
-     令 iOS 通話模式即刻完結，唔使 refresh 就可以再錄。 */
-  if (cap.uiTimer) { clearInterval(cap.uiTimer); cap.uiTimer = null; }
-  if (cap.meterOff) { cap.meterOff(); cap.meterOff = null; }
-  stopStream(cap.stream); cap.stream = null;
-  cap.level = 0;
-  cap.eqHeights = [6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6];
-}
-function fmtElapsed(sec) {
-  var m = Math.floor(sec / 60), s = sec % 60;
-  return m + ":" + (s < 10 ? "0" : "") + s;
-}
-/* UI 時鐘：更新計時大字（每次錄音 startedAt 重新 set，所以一定由 0:00 開始）
-   ＋音量格。音量格唔係動畫：每格高度直接嚟自 AnalyserNode 計出嘅真音量
-   （cap.level），出聲先升、靜就跌返落底位。 */
-function capStartUiClock(cap) {
-  if (cap.uiTimer) clearInterval(cap.uiTimer);
-  var session = cap.session;
-  cap.uiTimer = setInterval(function () {
-    if (cap.session !== session || !cap.recording) { clearInterval(cap.uiTimer); cap.uiTimer = null; return; }
-    var t = document.querySelector('[data-timer="' + cap.key + '"]');
-    if (t && cap.startedAt) t.textContent = fmtElapsed(Math.max(0, Math.floor((Date.now() - cap.startedAt) / 1000)));
-    cap.eqHeights.shift();
-    cap.eqHeights.push(Math.round(6 + Math.min(1, cap.level) * 94));
-    var bars = document.querySelectorAll('[data-eq="' + cap.key + '"] span');
-    for (var j = 0; j < bars.length && j < cap.eqHeights.length; j++) bars[j].style.height = cap.eqHeights[j] + "%";
-    capSetMeterDom(cap);
-  }, 100);
-}
-function capEvaluate(cap, text) {
-  var r = scorePronunciation(cap.target, text);
-  cap.heard = text;
-  cap.result = r;
-  var seconds = cap.durationSec > 0
-    ? Math.max(5, Math.min(120, cap.durationSec))
-    : Math.max(5, Math.min(120, Math.round((Date.now() - cap.startedAt) / 1000) || 15));
-  if (cap.kind === "dialogue") seconds = 20;
-  recordScore(cap.kind, cap.target, text, r.score, seconds);
-  render();
-  if (cap.onScored) cap.onScored(r.score, text);
-}
-function stageText(cap) {
-  return cap.level > 0.05
-    ? "收到聲音 ✓ — 音量格跟住你把聲郁緊"
-    : "未收到聲 — 對住咪講嘢，音量格郁先係真係收到";
-}
-function stageColor(cap) { return cap.level > 0.05 ? "#34d399" : "#fbbf24"; }
-function capSetMeterDom(cap) {
-  var state = document.querySelector('[data-meter-state="' + cap.key + '"]');
-  if (state) { state.textContent = stageText(cap); state.style.color = stageColor(cap); }
-}
-function capStart(cap) {
-  cap.session++;
-  var session = cap.session;
-  /* 開始新一次之前，先將上一次徹底收尾，確保唔會殘留狀態搞到「第一次得、之後唔得」 */
-  if (cap.audioRec) { var oldRec = cap.audioRec; cap.audioRec = null; try { oldRec.stop(); } catch (e) {} }
-  capCleanup(cap);
-  cap.error = ""; cap.notice = ""; cap.playbackUrl = null; cap.audioBlob = null; cap.audioMime = "";
-  cap.result = null; cap.heard = ""; cap.durationSec = 0; cap.transcribing = false; cap.level = 0;
-  cap.startedAt = 0;
-  /* 先停晒範讀 TTS，唔好等佢佔住音訊通道影響收音 */
-  if ("speechSynthesis" in window) { try { window.speechSynthesis.cancel(); } catch (e) {} }
-  if (!recorderSupported()) {
-    cap.error = "呢個瀏覽器唔支援錄音（MediaRecorder）。請用 iPhone Safari 開啟本頁，或者直接打字輸入評分。";
-    cap.showType = true; render(); return;
-  }
-  cap.recording = true;
-  render();
-  probeMicrophone().then(function (probe) {
-    if (cap.session !== session || !cap.recording) { stopStream(probe.stream); return; }
-    if (probe.status === "denied") {
-      cap.recording = false; capCleanup(cap);
-      cap.error = voiceErrorText("not-allowed"); cap.showType = true; render(); return;
-    }
-    if (!probe.stream) {
-      cap.recording = false; capCleanup(cap);
-      cap.error = voiceErrorText("unavailable"); cap.showType = true; render(); return;
-    }
-    cap.stream = probe.stream;
-    cap.meterOff = createLevelMeter(probe.stream, function (lv) { cap.level = lv; });
-    try {
-      cap.audioRec = startAudioRecorder(probe.stream);
-    } catch (e) {
-      cap.recording = false; capCleanup(cap);
-      cap.error = "錄音器開唔到：" + (e && e.message ? e.message : String(e));
-      cap.showType = true; render(); return;
-    }
-    cap.startedAt = Date.now();
-    render();
-    capStartUiClock(cap);
-  });
-}
-function capStop(cap) {
-  if (!cap.recording) return;
-  var session = cap.session;
-  var elapsed = cap.startedAt ? Math.max(1, Math.round((Date.now() - cap.startedAt) / 1000)) : 0;
-  var ar = cap.audioRec; cap.audioRec = null;
-  if (cap.meterOff) { cap.meterOff(); cap.meterOff = null; }
-  stopStream(cap.stream); cap.stream = null;
-  if (cap.uiTimer) { clearInterval(cap.uiTimer); cap.uiTimer = null; }
-  cap.recording = false;
-  cap.level = 0;
-  if (!ar) { render(); return; }
-  ar.stop().then(function (res) {
-    if (cap.session !== session) return;
-    if (!res || !res.blob) {
-      cap.error = "錄音失敗，冇錄到任何聲音檔。請再試一次，或者用打字輸入評分。";
-      cap.showType = true; render(); return;
-    }
-    cap.playbackUrl = res.url;
-    cap.audioBlob = res.blob;
-    cap.audioMime = res.mimeType;
-    cap.durationSec = elapsed;
-    capTranscribe(cap);
-  });
-}
-/* 將頭先段錄音上傳去雲端識別再評分。未設定 key 照出提示，唔會鎖死功能。 */
-function capTranscribe(cap) {
-  if (!cap.audioBlob || cap.transcribing) return;
-  if (!sttConfigured()) {
-    cap.notice = "未設定雲端識別，去『我的』貼上免費 Groq API key 先可以自動評分。而家可以先重播上面段錄音聽返自己把聲，或者打字輸入你講咗嘅韓文嚟評分。";
-    cap.showType = true;
-    render();
-    return;
-  }
-  var session = cap.session;
-  cap.transcribing = true;
-  cap.error = ""; cap.notice = "";
-  render();
-  transcribeAudio(cap.audioBlob, cap.audioMime).then(function (text) {
-    if (cap.session !== session) return;
-    cap.transcribing = false;
-    if (!text) {
-      cap.error = sttProvider().name + " 識別完成但回傳空白文字 — 可能段錄音太靜或者冇講到嘢。重播聽下段錄音，唔啱就再錄過，或者打字輸入。";
-      cap.showType = true; render(); return;
-    }
-    capEvaluate(cap, text);
-  }).catch(function (err) {
-    if (cap.session !== session) return;
-    cap.transcribing = false;
-    cap.error = err && err.message ? err.message : String(err);
-    cap.showType = true;
-    render();
-  });
-}
-function voicePracticeHtml(cap, micLabel) {
-  var prov = sttProvider();
-  var micText = cap.transcribing ? "雲端識別中…" : cap.recording ? "完成 — 撳嚟停同識別" : micLabel;
-  var h = '<div><div style="display:flex;align-items:center;gap:8px">' +
-    '<button type="button" class="mic-btn' + (cap.recording ? " rec" : "") + '" data-act="vp-mic" data-key="' + cap.key + '"' + (cap.transcribing ? " disabled" : "") + ' aria-label="' + (cap.recording ? "完成錄音並識別" : "開始錄音練習") + '">' +
-    ic("mic", 19, "#fff") + "<span>" + micText + "</span></button>" +
-    '<button type="button" class="kbd-btn" data-act="vp-type-toggle" data-key="' + cap.key + '" aria-label="切換打字輸入">' + ic("keyboard", 18, "#edf1ff") + "</button></div>";
-  if (cap.recording) {
-    var elapsed = cap.startedAt ? Math.max(0, Math.floor((Date.now() - cap.startedAt) / 1000)) : 0;
-    var eqBars = "";
-    for (var bi = 0; bi < cap.eqHeights.length; bi++) eqBars += '<span style="height:' + cap.eqHeights[bi] + '%"></span>';
-    h += '<div class="rec-panel" role="status" aria-label="錄音狀態面板">' +
-      '<div class="rec-head"><span class="rec-dot" aria-hidden="true"></span>' +
-      '<span class="rec-title">錄音中</span>' +
-      '<span class="rec-timer" data-timer="' + cap.key + '">' + fmtElapsed(elapsed) + '</span></div>' +
-      '<p class="rec-live waiting">真錄音中 — 講完撳上面「完成」掣，段錄音會上傳去雲端識別再評分（唔係即時出字）。</p>' +
-      '<p class="rec-stage" data-meter-state="' + cap.key + '" style="color:' + stageColor(cap) + '">' + esc(stageText(cap)) + '</p>' +
-      '<div class="eq-row"><div class="eq" data-eq="' + cap.key + '" aria-hidden="true">' + eqBars + '</div>' +
-      '<span class="eq-note">音量格 — 跟你把聲嘅真音量郁，出聲先郁，靜就停</span></div>' +
-      '<p class="rec-note">錄音嗰陣 iPhone 頂部會出紅點、聲音會短暫變成通話模式，係 iOS 開咪嘅正常現象，錄完會自動回復，唔係壞咗。</p></div>';
-  }
-  if (cap.transcribing) {
-    h += '<div class="rec-panel" role="status" aria-label="雲端識別狀態" style="background:rgba(56,189,248,.10);border-color:rgba(56,189,248,.55)">' +
-      '<div class="rec-head"><span class="rec-dot" style="background:#38bdf8;box-shadow:0 0 0 4px rgba(56,189,248,.25)" aria-hidden="true"></span>' +
-      '<span class="rec-title">雲端識別中…</span></div>' +
-      '<p style="margin:10px 0 0;font-size:14px;line-height:1.6" class="dim">正在將你段錄音上傳去 ' + esc(prov.name) + "（" + esc(prov.model) + "）轉成韓文文字，請稍等幾秒，唔好離開呢頁。</p></div>";
-  }
-  if (!sttConfigured() && !cap.recording && !cap.transcribing) {
-    h += '<p class="warn-text">未設定雲端識別：錄音、音量格、重播、計時都照樣用到，但自動評分要先去「我的」→「雲端語音識別設定」貼上 API key（Groq 有免費額度）。亦可以直接打字輸入評分。</p>' +
-      '<button type="button" class="ghost-btn" style="margin-top:8px;display:inline-flex;height:40px;align-items:center;border-radius:999px;padding:0 16px;font-weight:700;font-size:14px" data-act="go-my">去「我的」設定雲端識別</button>';
-  }
-  if (cap.notice) h += '<p class="notice-text">' + esc(cap.notice) + "</p>";
-  if (cap.error) h += '<p class="err-text" role="alert">' + esc(cap.error) + "</p>";
-  if (cap.playbackUrl && !cap.recording) {
-    h += '<div style="margin-top:8px"><p style="margin:0 0 4px;font-size:12px" class="dim">你頭先嘅錄音（撳嚟重播，聽返自己有冇真係錄到聲）：</p>' +
-      '<audio controls src="' + cap.playbackUrl + '" aria-label="你嘅錄音重播"></audio></div>';
-    if (cap.audioBlob && !cap.result && sttConfigured() && !cap.transcribing) {
-      h += '<button type="button" class="ghost-btn" style="margin-top:8px;display:inline-flex;height:40px;align-items:center;border-radius:999px;padding:0 16px;font-weight:700;font-size:14px" data-act="vp-transcribe" data-key="' + cap.key + '">重新上傳呢段錄音去識別</button>';
-    }
-  }
-  if (cap.showType) {
-    h += '<form class="type-form" data-form="vp-type" data-key="' + cap.key + '">' +
-      '<input name="typed" aria-label="打字輸入你嘅韓文答案" placeholder="打你想講嘅韓文…" value="' + esc(cap.typed) + '" autocomplete="off" />' +
-      '<button type="submit" class="btn-grad" aria-label="提交打字答案評分">評分</button></form>';
-  }
-  if (cap.result) h += scoreView(cap.result, cap.heard);
-  return h + "</div>";
 }
 </script>
 <script>
@@ -1407,24 +1069,24 @@ function homeView() {
     '<p style="margin:0;font-size:14px" class="dim">程度：' + esc(p.levelTitle) + "</p>" +
     '<div style="margin-top:10px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px">' +
     '<div class="chip" style="padding:6px 8px;text-align:center"><p style="margin:0;display:flex;align-items:center;justify-content:center;gap:4px;font-size:14px;font-weight:700">' + ic("target", 13, "#fb7185") + p.wordsLearned + '</p><p style="margin:0;font-size:11px" class="dim">生字</p></div>' +
-    '<div class="chip" style="padding:6px 4px;text-align:center"><p style="margin:0;display:flex;align-items:center;justify-content:center;gap:4px;font-size:14px;font-weight:700">' + ic("clock", 13, "#7dd3fc") + p.speakingMinutes + 'm</p><p style="margin:0;font-size:10px;white-space:nowrap" class="dim">口說</p></div>' +
+    '<div class="chip" style="padding:6px 4px;text-align:center"><p style="margin:0;display:flex;align-items:center;justify-content:center;gap:4px;font-size:14px;font-weight:700">' + ic("phones", 13, "#7dd3fc") + p.listenToday + '句</p><p style="margin:0;font-size:10px;white-space:nowrap" class="dim">今日聆聽</p></div>' +
     '<div class="chip" style="padding:6px 8px;text-align:center"><p style="margin:0;display:flex;align-items:center;justify-content:center;gap:4px;font-size:14px;font-weight:700">' + ic("flame", 13, "#ff8a3d", true) + p.streakDays + '</p><p style="margin:0;font-size:11px" class="dim">連續學習</p></div>' +
     "</div></div></div></div>";
   h += installGuide();
   // AI 智能推薦
   h += sectionTitle("AI 智能推薦");
   h += '<div class="grid5">' +
-    '<button type="button" class="glow-border" style="grid-column:span 3;padding:16px;text-align:left;color:var(--text)" data-act="go-speak" aria-label="開始每日會話對答練習">' +
-    '<p style="margin:0;font-size:18px;font-weight:700;line-height:1.25">每日會話</p>' +
-    '<p style="margin:0;font-size:13px;font-weight:500;line-height:1.25" class="dim">（每日韓語會話）</p>' +
-    '<p style="margin:8px 0 0;font-size:13px">' + ic("sparkles", 13, "#fbbf24") + ' AI 情境：韓劇日常用語</p>' +
-    '<p style="margin:0;font-size:13px" class="dim">5 個情境 · 語音對答 · 即時評分</p>' +
-    '<p style="margin:10px 0 0;display:inline-flex;align-items:center;gap:4px;font-size:14px;font-weight:700;color:#7dd3fc">開始練習 ' + ic("chevR", 15, "#7dd3fc") + "</p></button>" +
-    '<button type="button" class="glass" style="grid-column:span 2;padding:16px;text-align:left;color:var(--text)" data-act="go-learn" data-page="lab" aria-label="打開發音實驗室">' +
-    '<p style="margin:0;font-size:15px;font-weight:700;line-height:1.25">發音實驗室</p>' +
-    '<p style="margin:0;font-size:12px" class="dim">(발음 연구소)</p>' +
+    '<button type="button" class="glow-border" style="grid-column:span 3;padding:16px;text-align:left;color:var(--text)" data-act="tab" data-t="listen" aria-label="開始句子聆聽練習">' +
+    '<p style="margin:0;font-size:18px;font-weight:700;line-height:1.25">句子聆聽</p>' +
+    '<p style="margin:0;font-size:13px;font-weight:500;line-height:1.25" class="dim">（문장 듣기 연습）</p>' +
+    '<p style="margin:8px 0 0;font-size:13px">' + ic("sparkles", 13, "#fbbf24") + ' 先聽後揭開答案，自己估意思</p>' +
+    '<p style="margin:0;font-size:13px" class="dim">句型 × 詞庫即時組句 · 撳掣出新句子 · TOPIK I／II</p>' +
+    '<p style="margin:10px 0 0;display:inline-flex;align-items:center;gap:4px;font-size:14px;font-weight:700;color:#7dd3fc">開始聆聽 ' + ic("chevR", 15, "#7dd3fc") + "</p></button>" +
+    '<button type="button" class="glass" style="grid-column:span 2;padding:16px;text-align:left;color:var(--text)" data-act="tab" data-t="listen" aria-label="打開聽對話練習">' +
+    '<p style="margin:0;font-size:15px;font-weight:700;line-height:1.25">聽對話</p>' +
+    '<p style="margin:0;font-size:12px" class="dim">(대화 듣기)</p>' +
     '<div style="margin:8px 0">' + waveArt(12, 34) + "</div>" +
-    '<span style="display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600;background:rgba(124,92,255,.3)">' + ic("mic", 12, "#fff") + " 開口評分</span></button></div>";
+    '<span style="display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600;background:rgba(124,92,255,.3)">' + ic("phones", 12, "#fff") + " 聽完跟讀</span></button></div>";
   // 核心學習單元
   h += sectionTitle("核心學習單元");
   h += '<div class="grid2">' +
@@ -1436,19 +1098,19 @@ function homeView() {
     ic("book", 30, "#38bdf8") +
     '<p style="margin:8px 0 0;font-size:16px;font-weight:700">詞彙 <span style="font-size:14px;font-weight:500" class="dim">어휘</span></p>' +
     '<p style="margin:0;font-size:13px" class="dim">' + totalWordsCount() + " 個生字 · TOPIK I</p></button>" +
-    '<button type="button" class="glass" style="padding:16px;text-align:left;color:var(--text)" data-act="go-learn" data-page="lab" aria-label="口說實驗室">' +
+    '<button type="button" class="glass" style="padding:16px;text-align:left;color:var(--text)" data-act="tab" data-t="listen" aria-label="句子聆聽">' +
     waveArt(9, 30) +
-    '<p style="margin:8px 0 0;font-size:16px;font-weight:700">口說實驗室 <span style="font-size:14px;font-weight:500" class="dim">말하기</span></p>' +
-    '<p style="margin:0;font-size:13px" class="dim">AI 發音評分</p></button>' +
+    '<p style="margin:8px 0 0;font-size:16px;font-weight:700">句子聆聽 <span style="font-size:14px;font-weight:500" class="dim">듣기</span></p>' +
+    '<p style="margin:0;font-size:13px" class="dim">即時組句 · 無限新句子</p></button>' +
     '<button type="button" class="glass" style="padding:16px;text-align:left;color:var(--text)" data-act="go-learn" data-page="culture" aria-label="韓流文化沉浸聽力">' +
     ic("phones", 30, "#a78bfa") +
     '<p style="margin:8px 0 0;font-size:16px;font-weight:700">韓流文化沉浸 <span style="font-size:14px;font-weight:500" class="dim">K-Culture</span></p>' +
     '<p style="margin:0;font-size:13px" class="dim">韓劇・K-Pop 聽力</p></button></div>';
   // AI 即時導師橫條
-  h += '<button type="button" class="glow-border" style="margin-top:16px;display:flex;width:100%;align-items:center;gap:12px;padding:16px;text-align:left;color:var(--text)" data-act="go-speak" aria-label="AI 即時導師對答練習">' +
+  h += '<button type="button" class="glow-border" style="margin-top:16px;display:flex;width:100%;align-items:center;gap:12px;padding:16px;text-align:left;color:var(--text)" data-act="tab" data-t="listen" aria-label="聽對話跟讀練習">' +
     '<span class="pulse-dot" style="height:10px;width:10px;flex-shrink:0;border-radius:999px;background:#fb4d6d;box-shadow:0 0 10px #fb4d6d"></span>' +
-    '<span><span style="display:block;font-size:14px;font-weight:700;letter-spacing:.02em">AI 即時導師</span>' +
-    '<span style="display:block;font-size:13px" class="dim">即時回饋你嘅韓文發音同講嘢自然度</span></span>' +
+    '<span><span style="display:block;font-size:14px;font-weight:700;letter-spacing:.02em">聽對話跟讀</span>' +
+    '<span style="display:block;font-size:13px" class="dim">聽 AI 讀成段對話，睇住原文跟住讀</span></span>' +
     '<span style="margin-left:auto;flex-shrink:0">' + ic("chevR", 18, "#7dd3fc") + "</span></button>";
   h += '<p style="margin:16px 0 0;text-align:center;font-size:11px" class="dim">教材跟國立國語院標準語 · 世宗學堂／TOPIK I 大綱 · Revised Romanization</p>';
   return h;
@@ -1462,7 +1124,7 @@ function learnMenuView() {
     { page: "grammar", ko: "문법", title: "文法課程", desc: LESSONS.length + " 課 · 世宗學堂／TOPIK I 次序 · 每課小測驗", badge: LESSONS.filter(function (l) { return isDone("lesson-" + l.id); }).length + "/" + LESSONS.length },
     { page: "honorifics", ko: "높임말", title: "敬語系統專區", desc: "三層語體 · -시- · 尊敬詞彙 · 謙讓語 · 情境對照", done: isDone("honorifics-done") },
     { page: "vocab", ko: "어휘", title: "生字卡", desc: DECKS.length + " 組 TOPIK I 核心詞彙 · 點讀＋標記學識", badge: DECKS.filter(function (d) { return isDone("deck-" + d.id); }).length + "/" + DECKS.length },
-    { page: "lab", ko: "발음", title: "發音實驗室", desc: "跟讀評分 · 逐音節指出讀錯／漏讀", badge: "開口評分" },
+    { page: "listening", ko: "듣기", title: "句子聆聽", desc: "即時組句 · 先聽後揭開答案 · 可揀程度同主題", badge: "新句子" },
     { page: "culture", ko: "듣기", title: "韓流文化沉浸・聽力", desc: "聽韓劇常見對白，揀啱意思", done: isDone("culture-quiz") }
   ];
   var h = '<div class="page-head"><h2 class="page-title font-display">學習中心 <span class="ko">학습</span></h2><div style="margin-top:12px" class="stack">';
@@ -1693,33 +1355,6 @@ function deckView(id) {
   return h;
 }
 
-function labView() {
-  var h = '<div class="page-head">' + backBtn("learn-menu", "返去學習中心") +
-    '<h2 class="page-title font-display">發音實驗室 <span class="ko">발음 연구소</span></h2>' +
-    '<p style="margin:4px 0 0;font-size:14px;line-height:1.7" class="dim">先聽範讀（標準首爾讀音），再撳咪錄低你讀嗰句，錄音會上傳去雲端識別（要先喺「我的」設定 API key），再同目標句逐音節比對評分。' +
-    (ttsSupported() ? "" : " 呢個瀏覽器唔支援朗讀，範讀按鈕可能冇聲。") + '</p><div style="margin-top:12px" class="stack">';
-  LAB_SENTENCES.forEach(function (s, i) {
-    var hits = S.scores.filter(function (x) { return x.target === s.ko; });
-    var b = hits.length ? Math.max.apply(null, hits.map(function (x) { return x.score; })) : null;
-    var isOpen = labOpen === i;
-    h += '<div class="' + (isOpen ? "glow-border" : "glass") + '" style="padding:16px">' +
-      '<button type="button" style="display:flex;width:100%;align-items:center;gap:12px;text-align:left;color:var(--text)" data-act="lab-toggle" data-i="' + i + '" aria-expanded="' + isOpen + '" aria-label="練習句 ' + (i + 1) + "：" + esc(s.ko) + '">' +
-      '<span class="chip" style="padding:2px 8px;font-size:11px;font-weight:700;color:#7dd3fc">' + esc(s.level) + "</span>" +
-      '<span style="min-width:0;flex:1"><span style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;font-weight:700">' + esc(s.ko) + "</span>" +
-      '<span style="display:block;font-size:12px" class="dim">' + esc(s.zh) + "</span></span>" +
-      (b !== null ? '<span style="font-size:14px;font-weight:700;color:' + (b >= 75 ? "#34d399" : b >= 55 ? "#fbbf24" : "#fb7185") + '">最佳 ' + b + "</span>" : "") +
-      '<span style="display:inline-block;transform:rotate(' + (isOpen ? "90" : "0") + 'deg)">' + ic("chevR", 17, "#8b96c4") + "</span></button>";
-    if (isOpen) {
-      var cap = getCapture("lab-" + i, s.ko, "lab", null);
-      h += '<div style="margin-top:12px"><div style="margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;border-radius:12px;padding:8px 12px;background:rgba(255,255,255,.04)">' +
-        '<div><p style="margin:0;font-size:16px;font-weight:500">' + esc(s.ko) + '</p><p style="margin:0;font-size:12px" class="sky">' + esc(s.rr) + "</p></div>" +
-        speakBtn(s.ko, false) + "</div>" + voicePracticeHtml(cap, "撳嚟講") + "</div>";
-    }
-    h += "</div>";
-  });
-  return h + "</div></div>";
-}
-
 function cultureView() {
   var done = isDone("culture-quiz");
   var finished = cultureSt.idx >= CULTURE_ITEMS.length;
@@ -1766,125 +1401,357 @@ function learnView() {
     case "honorifics": return honorificsView();
     case "vocab": return vocabMenuView();
     case "deck": return deckView(ui.deckId);
-    case "lab": return labView();
+    case "listening": return listenView();
     case "culture": return cultureView();
     default: return learnMenuView();
   }
 }
 
 /* ------------------------------------------------------------------ 對答 */
-function speakMenuView() {
-  var h = '<div class="page-head"><h2 class="page-title font-display">AI 對答練習 <span class="ko">말하기</span></h2>' +
-    '<p style="margin:4px 0 0;display:flex;align-items:center;gap:8px;font-size:14px" class="dim">' +
-    '<span class="pulse-dot" style="height:8px;width:8px;border-radius:999px;background:#fb4d6d"></span>AI 即時導師：揀個情境，AI 用韓文出聲問你，你即時用語音答。</p>' +
-    '<div style="margin-top:12px" class="stack">';
-  SCENARIOS.forEach(function (s) {
-    var done = isDone("scenario-" + s.id);
-    h += '<button type="button" class="glass row-btn" data-act="open-scenario" data-id="' + s.id + '" aria-label="情境：' + esc(s.title) + '">' +
-      '<span style="min-width:0;flex:1"><span style="display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700">' + esc(s.titleKo) + " " + esc(s.title) + (done ? ic("check", 15, "#34d399") : "") + "</span>" +
-      '<span style="display:block;font-size:12px" class="dim">' + esc(s.place) + " · " + s.turns.length + " 輪對話 · 完成 +25 XP</span></span>" +
-      '<span class="btn-grad" style="display:flex;height:40px;width:40px;flex-shrink:0;align-items:center;justify-content:center;border-radius:999px">' + ic("play", 16, "#fff", true) + "</span></button>";
+/* ------------------------------------------------------------------ 句子聆聽（生成器）
+   句型骨架 × 詞庫即時組合：助詞 은/는·이/가·을/를·과/와·(으)로 用收尾音
+   （받침）規則計；動詞活用用 GEN_VERBS 入面逐個核實嘅對照形，唔亂拼。
+   原文／拼音／翻譯同步組裝；最近 50 句唔重出。 */
+var listenSt = { level: "I", theme: "all", current: null, revealed: false };
+function genJong(word) {
+  if (!word) return 0;
+  var code = word.charCodeAt(word.length - 1);
+  if (code < 0xAC00 || code > 0xD7A3) return 0;
+  return (code - 0xAC00) % 28;
+}
+function genBatchim(word) { return genJong(word) !== 0; }
+function genTopic(word) { return genBatchim(word) ? "은" : "는"; }
+function genTopicRr(word) { return genBatchim(word) ? "eun" : "neun"; }
+function genSubjP(word) { return genBatchim(word) ? "이" : "가"; }
+function genSubjRr(word) { return genBatchim(word) ? "i" : "ga"; }
+function genObjP(word) { return genBatchim(word) ? "을" : "를"; }
+function genObjRr(word) { return genBatchim(word) ? "eul" : "reul"; }
+function genWithP(word) { return genBatchim(word) ? "과" : "와"; }
+function genWithRr(word) { return genBatchim(word) ? "gwa" : "wa"; }
+function genRoP(word) { var j = genJong(word); return (j === 0 || j === 8) ? "로" : "으로"; }
+function genRoRr(word) { var j = genJong(word); return (j === 0 || j === 8) ? "ro" : "euro"; }
+function genPick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+function genPool(arr, theme, key) {
+  if (!theme || theme === "all") return arr.slice();
+  var f = arr.filter(function (x) { return (x.themes || []).indexOf(theme) >= 0 || (x.cats && false); });
+  return f.length >= 3 ? f : arr.slice();
+}
+function genObjsFor(verb, theme) {
+  if (!verb.obj) return [];
+  var pool = GEN_OBJS.filter(function (o) {
+    if (verb.keys && verb.keys.indexOf(o.ko) < 0) return false;
+    if (!verb.keys && verb.obj.indexOf(o.cat) < 0) return false;
+    return true;
+  });
+  if (theme && theme !== "all") {
+    var f = pool.filter(function (o) { return o.themes.indexOf(theme) >= 0; });
+    if (f.length >= 2) pool = f;
+  }
+  return pool;
+}
+function genMakeSentence() {
+  var level = listenSt.level, theme = listenSt.theme;
+  var verbs = genPool(GEN_VERBS, theme);
+  var places = genPool(GEN_PLACES, theme);
+  var patterns = level === "II"
+    ? ["pres", "past", "future", "negAn", "negJi", "question", "want", "request", "suggest", "seo", "go", "adj", "ro", "with", "hon", "formal", "weather"]
+    : ["pres", "past", "future", "negAn", "question", "want", "adj", "ro", "with", "weather"];
+  if (theme !== "weather") patterns = patterns.filter(function (p) { return p !== "weather" || Math.random() < 0.25; });
+  if (theme === "weather" && Math.random() < 0.6) pat = "weather";
+  var pat = genPick(patterns);
+  var subj = genPick(GEN_SUBJS);
+  var verb = genPick(verbs);
+  var ko = [], rr = [], zh = [];
+  var grammar = "", i;
+  function addTime(tenseWanted) {
+    var pool = GEN_TIMES.filter(function (t) { return tenseWanted === "any" || t.tense === "any" || t.tense === tenseWanted; });
+    if (Math.random() < 0.35) return null;
+    var t = genPick(pool);
+    ko.push(t.ko); rr.push(t.rr); return t;
+  }
+  function subjTopic() { ko.push(subj.ko + genTopic(subj.ko)); rr.push(subj.rr + " " + genTopicRr(subj.ko)); zh.push(subj.zh); }
+  function placePart(dest) {
+    if (Math.random() < 0.45) return null;
+    var p = genPick(places);
+    ko.push(p.ko + (dest ? "에" : "에서")); rr.push(p.rr + (dest ? "e" : "eseo"));
+    placeTxt = (dest ? "去" : "喺") + p.zh; zh.push(placeTxt); return p;
+  }
+  function objPart(v) {
+    var pool = genObjsFor(v, theme);
+    if (!pool.length) return null;
+    var o = genPick(pool);
+    ko.push(o.ko + genObjP(o.ko)); rr.push(o.rr + " " + genObjRr(o.ko)); zh.push(o.zh); return o;
+  }
+  var timeZh = null;
+  var placeTxt = "";
+  if (pat === "weather") {
+    var w = genPick(GEN_WEATHER);
+    var tense = genPick(["pres", "past", "future"]);
+    var t2 = addTime(tense === "pres" ? "present" : tense);
+    if (t2) timeZh = t2.zh;
+    var pred = tense === "pres" ? w.pres : tense === "past" ? w.past : w.fut;
+    var predRr = tense === "pres" ? w.presRr : tense === "past" ? w.pastRr : w.futRr;
+    var zhMain = tense === "pres" ? w.zhPres : tense === "past" ? w.zhPast : w.zhFut;
+    ko.push(w.subj + " " + pred + "."); rr.push(w.subjRr + " " + predRr + ".");
+    zh = [(timeZh ? timeZh : "") + zhMain + "。"];
+    grammar = tense === "past" ? "過去式 -았/었어요（天氣）" : tense === "future" ? "未來 -(으)ㄹ 거예요（天氣）" : "現在式 -아요/어요（天氣）";
+    return { ko: ko.join(" "), rr: rr.join(" "), zh: zh.join(""), grammar: grammar, level: level, theme: "weather" };
+  }
+  if (pat === "adj") {
+    var adjPool = GEN_ADJS.slice();
+    var catPool = [
+      { name: "weather", label: "날씨", rr: "Nalssi", zh: "天氣" },
+      { name: "food", fromObjs: true }, { name: "media", fromObjs: true }, { name: "item", fromObjs: true },
+      { name: "clothes", fromObjs: true }, { name: "shoes", fromObjs: true }, { name: "study", fromObjs: true }, { name: "place", fromPlaces: true }, { name: "person", fromSubjs: true }
+    ];
+    var cp = genPick(catPool);
+    var nounKo, nounRr, nounZh;
+    if (cp.name === "weather") { nounKo = "날씨"; nounRr = "Nalssi"; nounZh = "天氣"; }
+    else if (cp.fromObjs) { var oo = genPick(GEN_OBJS.filter(function (o) { return o.cat === cp.name; })); nounKo = oo.ko; nounRr = oo.rr; nounZh = oo.zh; }
+    else if (cp.fromPlaces) { var pp = genPick(GEN_PLACES); nounKo = pp.ko; nounRr = pp.rr; nounZh = pp.zh; }
+    else { var ss = genPick(GEN_SUBJS.filter(function (s) { return !s.elder; })); nounKo = ss.ko; nounRr = ss.rr; nounZh = ss.zh; }
+    var adjs = adjPool.filter(function (a) { return a.cats.indexOf(cp.name) >= 0; });
+    if (!adjs.length) adjs = [GEN_ADJS[0]];
+    var adj = genPick(adjs);
+    var usePast = level === "II" && Math.random() < 0.4;
+    var tt = addTime(usePast ? "past" : "any");
+    if (tt) { ko[ko.length - 1] = tt.ko + genTopic(tt.ko); rr[rr.length - 1] = tt.rr + " " + genTopicRr(tt.ko); timeZh = tt.zh; }
+    ko.push(nounKo + genSubjP(nounKo) + " " + (usePast ? adj.past : adj.pres) + ".");
+    rr.push(nounRr + " " + genSubjRr(nounKo) + " " + (usePast ? adj.pastRr : adj.presRr) + ".");
+    zh = [(timeZh ? timeZh : "") + nounZh + adj.zh + "。"];
+    grammar = "形容詞句：主詞助詞 이/가 + " + adj.b + (usePast ? " 過去式" : " -아요/어요");
+    return { ko: ko.join(" "), rr: rr.join(" "), zh: zh.join(""), grammar: grammar, level: level, theme: theme };
+  }
+  if (pat === "ro") {
+    var trans = genPick(GEN_OBJS.filter(function (o) { return o.cat === "transport"; }));
+    var dest = genPick(places);
+    var mv = Math.random() < 0.5 ? GEN_VERBS[0] : GEN_VERBS[1];
+    subjTopic();
+    ko.push(trans.ko + genRoP(trans.ko)); rr.push(trans.rr + " " + genRoRr(trans.ko));
+    ko.push(dest.ko + "에"); rr.push(dest.rr + "e");
+    ko.push(mv.pres + "."); rr.push(mv.presRr + ".");
+    zh = [subj.zh + "搭" + trans.zh + "去" + dest.zh + "。"];
+    grammar = "交通手段助詞 (으)로 + 目的地 에 + " + mv.b;
+    return { ko: ko.join(" "), rr: rr.join(" "), zh: zh.join(""), grammar: grammar, level: level, theme: "transport" };
+  }
+  if (pat === "with") {
+    var wv = genPick(GEN_VERBS.filter(function (v) { return v.obj && (v.b === "먹다" || v.b === "사다" || v.b === "마시다"); }));
+    var wpool = genObjsFor(wv, theme);
+    if (wpool.length < 2) wv = GEN_VERBS[2], wpool = genObjsFor(wv, theme);
+    var o1 = genPick(wpool), o2 = genPick(wpool);
+    for (i = 0; i < 10 && o2.ko === o1.ko; i++) o2 = genPick(wpool);
+    subjTopic();
+    ko.push(o1.ko + genWithP(o1.ko) + " " + o2.ko + genObjP(o2.ko)); rr.push(o1.rr + " " + genWithRr(o1.ko) + " " + o2.rr + " " + genObjRr(o2.ko));
+    ko.push(wv.pres + "."); rr.push(wv.presRr + ".");
+    zh = [subj.zh + wv.zh + o1.zh + "同" + o2.zh + "。"];
+    grammar = "並列助詞 과/와 + 受詞 을/를 · " + wv.b + " 現在式";
+    return { ko: ko.join(" "), rr: rr.join(" "), zh: zh.join(""), grammar: grammar, level: level, theme: theme };
+  }
+  if (pat === "hon") {
+    var elders = GEN_SUBJS.filter(function (s) { return s.elder; });
+    subj = genPick(elders);
+    var hv = genPick(verbs.filter(function (v) { return v.hon; }));
+    var ht = addTime("any"); if (ht) timeZh = ht.zh;
+    subjTopic();
+    if (hv.move) placePart(true); else if (!hv.obj) placePart(false);
+    var ho = hv.obj ? objPart(hv) : null;
+    ko.push(hv.hon + "."); rr.push(hv.honRr + ".");
+    zh = [(timeZh ? timeZh : "") + subj.zh + placeTxt + hv.zh + (ho ? ho.zh : "") + "。"];
+    if (ko.length && ht) { /* time already pushed first */ }
+    grammar = "主體敬語 -시-：" + hv.b + " → " + hv.hon + "（主詞係長輩嗰陣用）";
+    return { ko: ko.join(" "), rr: rr.join(" "), zh: zh.join(""), grammar: grammar, level: level, theme: theme };
+  }
+  if (pat === "formal") {
+    subj = GEN_SUBJS[0];
+    var fv = verb;
+    var ft = addTime("any"); if (ft) timeZh = ft.zh;
+    subjTopic();
+    if (fv.move) placePart(true); else if (!fv.obj) placePart(false);
+    var fo = fv.obj ? objPart(fv) : null;
+    ko.push(fv.formal + "."); rr.push(fv.formalRr + ".");
+    zh = [(timeZh ? timeZh : "") + subj.zh + placeTxt + fv.zh + (fo ? fo.zh : "") + "。"];
+    grammar = "합쇼체 格格式體：-습니다（正式場合）· " + fv.b;
+    return { ko: ko.join(" "), rr: rr.join(" "), zh: zh.join(""), grammar: grammar, level: level, theme: theme };
+  }
+  if (pat === "seo" || pat === "go") {
+    var v1 = genPick(verbs), v2 = genPick(verbs);
+    for (i = 0; i < 10 && v2.b === v1.b; i++) v2 = genPick(verbs);
+    var st2 = addTime("any"); if (st2) timeZh = st2.zh;
+    subjTopic();
+    if (!v1.obj && !v1.move) placePart(v1.move);
+    if (v1.move) placePart(true);
+    var so1 = v1.obj ? objPart(v1) : null;
+    if (pat === "seo") { ko.push(v1.seo); rr.push(v1.seoRr); grammar = "連接語尾 -아/어서（先…再…／因為…所以…）：" + v1.b + " → " + v1.seo; }
+    else { ko.push(v1.s + "고"); rr.push(v1.sr + "go"); grammar = "連接語尾 -고（做完一樣再做另一樣）：" + v1.b; }
+    var so2 = v2.obj ? objPart(v2) : null;
+    if (v2.move) placePart(true);
+    ko.push(v2.pres + "."); rr.push(v2.presRr + ".");
+    zh = [(timeZh ? timeZh : "") + subj.zh + placeTxt + v1.zh + (so1 ? so1.zh : "") + "，然後" + v2.zh + (so2 ? so2.zh : "") + "。"];
+    return { ko: ko.join(" "), rr: rr.join(" "), zh: zh.join(""), grammar: grammar, level: level, theme: theme };
+  }
+  // 基本句型：pres / past / future / negAn / negJi / question / want / request / suggest
+  var tense = pat === "past" ? "past" : pat === "future" || pat === "want" || pat === "suggest" ? "future" : "present";
+  var bt = addTime(tense); if (bt) timeZh = bt.zh;
+  var subjKoIdx = -1, subjRrIdx = -1;
+  if (pat === "suggest") { ko.push("우리"); rr.push("Uri"); zh.push("我哋"); }
+  else { subjTopic(); subjKoIdx = ko.length - 1; subjRrIdx = rr.length - 1; }
+  if (verb.move) placePart(true); else if (!verb.obj) placePart(false);
+  var bo = verb.obj ? objPart(verb) : null;
+  var pred, predRr;
+  if (pat === "pres") { pred = verb.pres; predRr = verb.presRr; grammar = "現在式 -아요/어요：" + verb.b; }
+  else if (pat === "past") { pred = verb.past; predRr = verb.pastRr; grammar = "過去式 -았/었어요：" + verb.b; }
+  else if (pat === "future") { pred = verb.fut; predRr = verb.futRr; grammar = "未來／打算 -(으)ㄹ 거예요：" + verb.b; }
+  else if (pat === "negAn") { pred = "안 " + verb.pres; predRr = "an " + verb.presRr; grammar = "否定 안 + 動詞（單純唔做）：" + verb.b; }
+  else if (pat === "negJi") { pred = verb.s + "지 않아요"; predRr = verb.sr + "ji anayo"; grammar = "否定 -지 않아요（正式啲）：" + verb.b; }
+  else if (pat === "question") { pred = verb.pres; predRr = verb.presRr; grammar = "疑問句：해요체 句尾升調：" + verb.b; }
+  else if (pat === "want") { pred = verb.s + "고 싶어요"; predRr = verb.sr + "go sipeoyo"; grammar = "願望 -고 싶어요（想做…）：" + verb.b; }
+  else if (pat === "request") {
+    if (!bo) { pred = verb.pres; predRr = verb.presRr; grammar = "現在式 -아요/어요：" + verb.b; pat = "pres"; }
+    else { pred = verb.pres.slice(0, -1) + " 주세요"; predRr = verb.presRr.slice(0, -2) + " juseyo"; grammar = "請求 -아/어 주세요（唔該幫我…）：" + verb.b; if (subjKoIdx >= 0) { ko.splice(subjKoIdx, 1); rr.splice(subjRrIdx, 1); } }
+  } else if (pat === "suggest") { pred = verb.sugg; predRr = verb.suggRr; grammar = "提議 -(으)ㄹ까요?（一齊…好唔好？）：" + verb.b; }
+  var endMark = (pat === "question" || pat === "suggest") ? "?" : ".";
+  ko.push(pred + endMark); rr.push(predRr + endMark);
+  var zhVerb = verb.zh + (bo ? "" : "");
+  var zhText = (pat === "suggest" ? "一齊" : (timeZh ? timeZh : "") + (pat === "suggest" ? "" : subj.zh) + placeTxt) +
+    zhVerb + (bo ? bo.zh : "") +
+    (pat === "past" ? "咗" : pat === "future" ? "（將會）" : pat === "negAn" || pat === "negJi" ? "" : pat === "want" ? "" : "") + (endMark === "?" ? "？" : "。");
+  if (pat === "negAn" || pat === "negJi") zhText = (timeZh ? timeZh : "") + subj.zh + placeTxt + "唔" + verb.zh + (bo ? bo.zh : "") + "。";
+  if (pat === "want") zhText = (timeZh ? timeZh : "") + subj.zh + placeTxt + "想" + verb.zh + (bo ? bo.zh : "") + "。";
+  if (pat === "past") zhText = (timeZh ? timeZh : "") + subj.zh + placeTxt + verb.zh + "咗" + (bo ? bo.zh : "") + "。";
+  if (pat === "question" && verb.move) zhText = (timeZh ? timeZh : "") + subj.zh + placeTxt + "嗎？";
+  if (pat === "request") zhText = (timeZh ? timeZh : "") + "唔該" + verb.zh + (bo ? bo.zh : "") + "。";
+  if (pat === "question") zhText = (timeZh ? timeZh : "") + subj.zh + placeTxt + verb.zh + (bo ? bo.zh : "") + "嗎？";
+  zh = [zhText];
+  return { ko: ko.join(" "), rr: rr.join(" "), zh: zh.join(""), grammar: grammar, level: level, theme: theme };
+}
+function genSentenceFresh() {
+  var recent = (S.listenRecent || []);
+  var s = genMakeSentence();
+  for (var i = 0; i < 30 && recent.indexOf(s.ko) >= 0; i++) s = genMakeSentence();
+  return s;
+}
+function listenNext() {
+  listenSt.current = genSentenceFresh();
+  listenSt.revealed = false;
+  render();
+  speakKorean(listenSt.current.ko);
+}
+function listenView() {
+  if (!listenSt.current) { listenSt.current = genSentenceFresh(); listenSt.revealed = false; }
+  var cur = listenSt.current;
+  var h = '<div class="page-head"><h2 class="page-title font-display">句子聆聽 <span class="ko">듣기 연습</span></h2>' +
+    '<p style="margin:4px 0 0;font-size:14px;line-height:1.7" class="dim">先聽，唔好睇字，自己估下講咩；估完撳「顯示答案」揭開原文、拼音同中文。每撳一次「下一句」都會即時組一句新句子，唔係固定句子表輪播。</p>' +
+    '<div class="glass" style="margin-top:12px;padding:14px;display:flex;gap:16px;text-align:center">' +
+    '<div style="flex:1"><p class="font-display" style="margin:0;font-size:24px;font-weight:700">' + (S.listenToday || 0) + '</p><p style="margin:0;font-size:12px" class="dim">今日已練句數</p></div>' +
+    '<div style="flex:1"><p class="font-display" style="margin:0;font-size:24px;font-weight:700">' + (S.listenTotal || 0) + '</p><p style="margin:0;font-size:12px" class="dim">累計聆聽句數</p></div>' +
+    '<div style="flex:1"><p class="font-display" style="margin:0;font-size:24px;font-weight:700">+3</p><p style="margin:0;font-size:12px" class="dim">揭開答案 XP／句</p></div></div>' +
+    sectionTitle("程度") +
+    '<div class="seg" role="group" aria-label="揀程度">' +
+    '<button type="button" class="' + (listenSt.level === "I" ? "on" : "") + '" data-act="listen-level" data-l="I" aria-pressed="' + (listenSt.level === "I") + '">TOPIK I（初級）</button>' +
+    '<button type="button" class="' + (listenSt.level === "II" ? "on" : "") + '" data-act="listen-level" data-l="II" aria-pressed="' + (listenSt.level === "II") + '">TOPIK II（進階句型）</button></div>' +
+    sectionTitle("主題") + '<div style="display:flex;flex-wrap:wrap;gap:6px">';
+  GEN_THEMES.forEach(function (t) {
+    var on = listenSt.theme === t.id;
+    h += '<button type="button" class="chip" style="padding:6px 12px;font-size:13px;font-weight:700;min-height:2.25rem;' + (on ? "background:var(--grad);color:#fff;border:none" : "color:#bae6fd") + '" data-act="listen-theme" data-t="' + t.id + '" aria-pressed="' + on + '">' + esc(t.zh) + "</button>";
   });
   h += "</div>" +
-    '<div class="glass" style="margin-top:16px;padding:16px"><p style="margin:0;font-size:14px;font-weight:700">評分方法</p>' +
-    '<p style="margin:4px 0 0;font-size:14px;line-height:1.7" class="dim">綜合分 = 發音相似度（同參考答案逐音節比對）× 70% + 內容關鍵字 × 30%。答完每句即刻有中文回饋，指出漏咗邊啲關鍵字。你嘅回答會先真錄音，再上傳去你喺「我的」設定嘅雲端語音識別（Groq／OpenAI Whisper）轉成韓文文字嚟評分，唔再靠瀏覽器內置識別。</p></div></div>';
+    '<div class="glow-border" style="margin-top:16px;padding:20px;text-align:center">' +
+    '<p style="margin:0;font-size:12px;font-weight:700" class="dim">TOPIK ' + esc(cur.level) + " · " + esc(cur.grammar) + "</p>" +
+    '<button type="button" class="btn-grad" style="margin:16px auto 0;display:flex;height:72px;width:72px;align-items:center;justify-content:center;border-radius:999px" data-act="listen-play" aria-label="播放呢句韓文">' + ic("play", 30, "#fff", true) + "</button>" +
+    '<p style="margin:10px 0 0;font-size:14px" class="dim">撳嚟聽（可以重播幾多次都得）</p>' +
+    '<button type="button" class="ghost-btn" style="margin-top:10px;display:inline-flex;height:40px;align-items:center;gap:6px;border-radius:999px;padding:0 16px;font-weight:700;font-size:14px" data-act="listen-play">' + ic("volume", 15, "#7dd3fc") + " 再聽一次</button>" +
+    rateControlHtml();
+  if (!listenSt.revealed) {
+    h += '<div style="margin-top:16px;border-radius:12px;padding:16px;background:rgba(255,255,255,.04);border:1px dashed var(--border)">' +
+      '<p style="margin:0;font-size:15px;font-weight:700">答案未揭開</p>' +
+      '<p style="margin:4px 0 0;font-size:14px;line-height:1.7" class="dim">原文、拼音同中文翻譯會喺你撳「顯示答案」之後先出現。揭開嗰下先會計完成一句子（+3 XP）。</p></div>' +
+      '<button type="button" class="big-btn btn-grad" data-act="listen-reveal">顯示答案</button>';
+  } else {
+    h += '<div style="margin-top:16px;border-radius:12px;padding:16px;background:rgba(255,255,255,.04);text-align:left">' +
+      '<p style="margin:0;font-size:20px;font-weight:700;line-height:1.5">' + esc(cur.ko) + "</p>" +
+      '<p style="margin:4px 0 0;font-size:14px" class="sky">' + esc(cur.rr) + "</p>" +
+      '<p style="margin:4px 0 0;font-size:15px">' + esc(cur.zh) + "</p>" +
+      '<p style="margin:8px 0 0"><span class="note-tag">' + esc(cur.grammar) + "</span></p>" +
+      '<div style="margin-top:10px">' + speakBtn(cur.ko, false) + "</div></div>" +
+      '<p style="margin:10px 0 0;font-size:13px;color:#a7f3d0">已計入今日聆聽 ✓ 跟住原文讀一次，再撳下一句。</p>';
+  }
+  h += '<button type="button" class="big-btn ghost-btn" data-act="listen-next">' + ic("redo", 17, "#edf1ff") + " 下一句（出新句子）</button>" +
+    '<p style="margin:10px 0 0;font-size:12px;line-height:1.6" class="dim">句子由句型同詞庫即時組合生成，最近出過嘅 50 句唔會重出。' + (ttsSupported() ? "" : " 呢個瀏覽器唔支援朗讀，可能冇聲。") + "</p></div>";
+  // 聽對話入口
+  h += sectionTitle("聽對話（跟讀練習）") +
+    '<p style="margin:0 0 10px;font-size:14px;line-height:1.7" class="dim">揀個情境，逐句聽 AI 讀對話，再睇原文跟住讀，唔使錄音。</p><div class="stack">';
+  SCENARIOS.forEach(function (s) {
+    var done = isDone("scenario-" + s.id);
+    h += '<button type="button" class="glass row-btn" data-act="open-scenario" data-id="' + s.id + '" aria-label="聽對話情境：' + esc(s.title) + '">' +
+      '<span style="min-width:0;flex:1"><span style="display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700">' + esc(s.titleKo) + " " + esc(s.title) + (done ? ic("check", 15, "#34d399") : "") + "</span>" +
+      '<span style="display:block;font-size:12px" class="dim">' + esc(s.place) + " · " + s.turns.length + " 輪對話 · 聽完 +25 XP</span></span>" +
+      '<span class="btn-grad" style="display:flex;height:40px;width:40px;flex-shrink:0;align-items:center;justify-content:center;border-radius:999px">' + ic("play", 16, "#fff", true) + "</span></button>";
+  });
+  return h + "</div></div>";
+}
+function dialogueListenView(scenario) {
+  var done = isDone("scenario-" + scenario.id);
+  var h = '<div class="page-head">' + backBtn("scenario-list", "返去句子聆聽") +
+    '<h2 class="font-display" style="margin:0;font-size:22px;font-weight:700">' + esc(scenario.title) + ' <span style="font-size:16px;font-weight:500" class="dim">' + esc(scenario.titleKo) + "</span></h2>" +
+    '<p style="margin:0 0 4px;font-size:14px" class="dim">' + esc(scenario.place) + " · " + scenario.turns.length + " 輪對話 · 聽對話模式：聽一句、睇原文、跟住讀，冇錄音環節。</p>" +
+    '<button type="button" class="big-btn btn-grad" data-act="dlg-play-all">' + ic("play", 17, "#fff", true) + " 播放成段對話</button>" +
+    '<div style="margin-top:16px" class="stack">';
+  scenario.turns.forEach(function (t, i) {
+    h += '<div class="chat-ai"><span class="avatar font-display">AI</span><div class="bubble">' +
+      '<p style="margin:0;font-size:15px;font-weight:500;line-height:1.45">' + esc(t.ai) + "</p>" +
+      '<p style="margin:0;font-size:11px" class="sky">' + esc(t.aiRr) + "</p>" +
+      '<p style="margin:0;font-size:12px" class="dim">' + esc(t.aiZh) + "</p>" +
+      '<button type="button" style="margin-top:4px;display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#7dd3fc;min-height:2rem" data-act="speak" data-text="' + esc(t.ai) + '" aria-label="播放：' + esc(t.ai) + '">' + ic("volume", 13, "#7dd3fc") + " 聽呢句</button></div></div>" +
+      '<div class="chat-me"><p style="margin:0;font-size:11px;font-weight:700" class="dim">跟住咁答（撳嚟聽，跟住讀）：</p>' +
+      '<p style="margin:2px 0 0;font-size:15px;font-weight:500;line-height:1.45">' + esc(t.expected) + "</p>" +
+      '<p style="margin:0;font-size:11px" class="sky">' + esc(t.expectedRr) + "</p>" +
+      '<p style="margin:0;font-size:12px" class="dim">' + esc(t.hint) + "</p>" +
+      '<button type="button" style="margin-top:4px;display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#c4b5fd;min-height:2rem" data-act="speak" data-text="' + esc(t.expected) + '" aria-label="播放參考答案：' + esc(t.expected) + '">' + ic("volume", 13, "#c4b5fd") + " 聽參考答案</button></div>";
+  });
+  h += "</div>" +
+    '<button type="button" class="big-btn btn-grad" data-act="complete" data-key="scenario-' + scenario.id + '" data-xp="25"' + (done ? " disabled" : "") + ">" +
+    (done ? "已完成 ✓ +25 XP" : "我聽完跟讀晒喇（+25 XP）") + "</button></div>";
   return h;
 }
-
-function dialogueView(scenario) {
-  var done = isDone("scenario-" + scenario.id);
-  var turn = scenario.turns[dlg.turnIdx];
-  var h = '<div class="page-head">' + backBtn("scenario-list", "返去情境列表") +
-    '<h2 class="font-display" style="margin:0;font-size:22px;font-weight:700">' + esc(scenario.title) + ' <span style="font-size:16px;font-weight:500" class="dim">' + esc(scenario.titleKo) + "</span></h2>" +
-    '<p style="margin:0;font-size:14px" class="dim">' + esc(scenario.place) + " · " + scenario.turns.length + " 輪對話" + (done ? " · 已完成 ✓" : "") + "</p>" +
-    '<div style="margin-top:8px;display:flex;gap:6px" aria-label="對話進度">';
-  scenario.turns.forEach(function (_, i) {
-    var bg = (i < dlg.turnIdx || dlg.finished) ? GRAD : (i === dlg.turnIdx ? "#7c5cff" : "rgba(255,255,255,.1)");
-    h += '<span style="height:6px;flex:1;border-radius:999px;background:' + bg + '"></span>';
-  });
-  h += "</div>";
-  if (!dlg.started) {
-    h += '<div class="glow-border" style="margin-top:16px;padding:20px;text-align:center"><div style="display:flex;justify-content:center">' + ic("mic", 34, "#7dd3fc") + "</div>" +
-      '<p style="margin:8px 0 0;font-size:14px;line-height:1.7">AI 會用韓文出聲問你，你用語音即時答返佢。評分 = 發音相似度 70% + 內容關鍵字 30%，每句都有中文回饋。</p>' +
-      '<button type="button" class="big-btn btn-grad" data-act="dlg-start">開始對話</button></div></div>';
-    return h;
-  }
-  h += '<div style="margin-top:16px" class="stack">';
-  dlg.msgs.forEach(function (m) {
-    if (m.from === "ai") {
-      h += '<div class="chat-ai"><span class="avatar font-display">AI</span><div class="bubble">' +
-        '<p style="margin:0;font-size:15px;font-weight:500;line-height:1.45">' + esc(m.ko) + "</p>" +
-        '<p style="margin:0;font-size:11px" class="sky">' + esc(m.rr) + "</p>" +
-        '<p style="margin:0;font-size:12px" class="dim">' + esc(m.zh) + "</p>" +
-        '<button type="button" style="margin-top:4px;display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#7dd3fc;min-height:2rem" data-act="speak" data-text="' + esc(m.ko) + '" aria-label="重播：' + esc(m.ko) + '">' + ic("volume", 13, "#7dd3fc") + " 再聽一次</button></div></div>";
-    } else {
-      var col = m.score >= 75 ? "#34d399" : m.score >= 55 ? "#fbbf24" : "#fb7185";
-      h += '<div class="chat-me"><p style="margin:0;font-size:15px;font-weight:500;line-height:1.45">' + esc(m.text || "（冇識別到內容）") + "</p>" +
-        '<p style="margin:4px 0 0;font-size:12px">綜合 <b style="color:' + col + '">' + m.score + ' 分</b> <span class="dim">（發音 ' + m.pronScore + " · 內容 " + Math.round(m.contentRatio * 100) + "%）</span></p>" +
-        '<p style="margin:0;font-size:12px" class="dim">' + esc(m.feedback) + "</p>" +
-        '<p style="margin:2px 0 0;font-size:12px" class="dim">參考答案：' + esc(m.expected) + "</p></div>";
-    }
-  });
-  h += "</div>";
-  if (dlg.finished) {
-    var mine = dlg.msgs.filter(function (m) { return m.from === "me"; });
-    var avg = mine.length ? mine.reduce(function (s2, m) { return s2 + m.score; }, 0) / mine.length : 0;
-    var msg = avg >= 80 ? "對答流利，發音同內容都掂！" : avg >= 60 ? "溝通到，留意回饋入面嘅關鍵字再練。" : "完成咗成段對話已經好好，聽範讀跟讀多幾次會更順。";
-    h += '<div class="glow-border" style="margin-top:16px;padding:20px;text-align:center">' +
-      '<p class="font-display" style="margin:0;font-size:30px;font-weight:700">平均 ' + Math.round(avg) + " 分</p>" +
-      '<p style="margin:4px 0 0;font-size:14px" class="dim">' + msg + (done ? "" : " +25 XP") + "</p>" +
-      '<button type="button" class="ghost-btn" style="margin-top:12px;display:inline-flex;height:44px;align-items:center;gap:8px;border-radius:999px;padding:0 20px;font-weight:700" data-act="dlg-restart">' + ic("redo", 16, "#edf1ff") + " 重新開始</button></div>";
-  } else if (turn) {
-    var cap = getCapture("dlg-" + scenario.id + "-" + dlg.turnIdx, turn.expected, "dialogue", function (pron, heard) { dlgScored(pron, heard); });
-    h += '<div class="glass" style="margin-top:16px;padding:16px">' +
-      '<p style="margin:0;font-size:14px"><span style="font-weight:700" class="sky">到你答：</span>' + esc(turn.hint) + "</p>" +
-      '<p style="margin:2px 0 0;font-size:12px" class="dim">參考講法：' + esc(turn.expected) + "（" + esc(turn.expectedRr) + "）</p>" +
-      '<div style="margin-top:10px">' + voicePracticeHtml(cap, "撳嚟用韓文答") + "</div>" +
-      (dlg.lastScore !== null ? '<button type="button" class="big-btn btn-grad" data-act="dlg-next">' + (dlg.turnIdx + 1 >= scenario.turns.length ? "完成對話" : "下一句 →") + "</button>" : "") +
-      "</div>";
-  }
-  return h + "</div>";
+function speakSequence(texts) {
+  if (!("speechSynthesis" in window) || !texts.length) return;
+  try {
+    window.speechSynthesis.cancel();
+    var idx = 0;
+    var voices = window.speechSynthesis.getVoices();
+    var kv = null;
+    for (var i = 0; i < voices.length; i++) if (voices[i].lang.toLowerCase().indexOf("ko") === 0) { kv = voices[i]; break; }
+    var next = function () {
+      if (idx >= texts.length) return;
+      var u = new SpeechSynthesisUtterance(texts[idx]);
+      u.lang = "ko-KR"; u.rate = window.__ttsRate || 1; if (kv) u.voice = kv;
+      idx++;
+      u.onend = next; u.onerror = next;
+      window.speechSynthesis.speak(u);
+    };
+    next();
+  } catch (e) {}
 }
-function dlgScored(pronScore, heard) {
-  var scenario = SCENARIOS.find(function (s) { return s.id === ui.scenarioId; });
-  if (!scenario || !dlg) return;
-  var turn = scenario.turns[dlg.turnIdx];
-  if (!turn) return;
-  var content = contentScore(turn.keywords, heard);
-  var combined = Math.round(pronScore * 0.7 + content.ratio * 100 * 0.3);
-  dlg.lastScore = combined;
-  var feedback = content.ratio >= 1
-    ? "關鍵字齊晒，內容啱晒！"
-    : content.ratio > 0
-      ? "內容大致啱，漏咗關鍵字：" + turn.keywords.filter(function (k) { return content.hits.indexOf(k) < 0; }).join("、")
-      : "未聽到關鍵字（" + turn.keywords.join("、") + "），睇住參考答案再試下。";
-  dlg.msgs.push({ from: "me", text: heard, score: combined, pronScore: pronScore, contentRatio: content.ratio, feedback: feedback, expected: turn.expected });
-  render();
-}
-function speakView() {
+function listenTabView() {
   if (ui.scenarioId) {
     var scenario = SCENARIOS.find(function (s) { return s.id === ui.scenarioId; });
-    if (scenario) {
-      if (!dlg || dlg.scenarioId !== scenario.id) dlg = { scenarioId: scenario.id, turnIdx: 0, msgs: [], started: false, finished: false, lastScore: null };
-      return dialogueView(scenario);
-    }
+    if (scenario) return dialogueListenView(scenario);
   }
-  return speakMenuView();
+  return listenView();
 }
 
 /* ------------------------------------------------------------------ 統計 */
 function statsView() {
   var p = progress();
   var pct = p.dailyGoal > 0 ? (p.dailyXp / p.dailyGoal) * 100 : 0;
-  var avgScore = S.scores.length ? Math.round(S.scores.reduce(function (s, r) { return s + r.score; }, 0) / S.scores.length) : null;
   var rows = [
     { label: "總 XP", value: String(p.totalXp) },
     { label: "等級", value: "LV." + p.level + " " + p.levelTitle },
     { label: "連續學習", value: p.streakDays + " 日" },
     { label: "已學生字", value: p.wordsLearned + " 個" },
-    { label: "口說時間", value: p.speakingMinutes + " 分鐘" },
+    { label: "今日聆聽", value: (p.listenToday || 0) + " 句" },
+    { label: "累計聆聽句數", value: (p.listenTotal || 0) + " 句" },
     { label: "完成項目", value: S.completed.length + " 項" },
-    { label: "發音練習平均分", value: avgScore === null ? "未有紀錄" : avgScore + " 分" }
   ];
   var h = '<div class="page-head"><h2 class="page-title font-display">學習統計 <span class="ko">분석</span></h2>' +
     '<div class="glass" style="margin-top:12px;display:flex;align-items:center;gap:16px;padding:16px">' + progressRing(pct, 88) +
@@ -1895,27 +1762,13 @@ function statsView() {
   rows.forEach(function (r) {
     h += '<div class="glass" style="padding:14px"><p style="margin:0;font-size:12px" class="dim">' + esc(r.label) + '</p><p class="font-display" style="margin:2px 0 0;font-size:18px;font-weight:700">' + esc(r.value) + "</p></div>";
   });
-  h += "</div>" + sectionTitle("最近發音評分紀錄");
-  if (S.scores.length === 0) {
-    h += '<p class="glass" style="margin:0;padding:16px;font-size:14px" class="dim">未有紀錄。去發音實驗室或者對答練習講第一句韓文，呢度就會有你嘅成績。</p>';
-  } else {
-    h += '<div class="stack-sm">';
-    S.scores.forEach(function (s) {
-      var col = s.score >= 75 ? "#34d399" : s.score >= 55 ? "#fbbf24" : "#fb7185";
-      h += '<div class="glass" style="display:flex;align-items:center;gap:12px;padding:10px 14px">' +
-        '<span class="font-display" style="width:44px;flex-shrink:0;text-align:center;font-size:20px;font-weight:700;color:' + col + '">' + s.score + "</span>" +
-        '<span style="min-width:0;flex:1"><span style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:500">' + esc(s.target) + "</span>" +
-        '<span style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px" class="dim">你講：' + esc(s.recognized || "—") + " · " + (s.kind === "lab" ? "發音實驗室" : "對答練習") + "</span></span></div>";
-    });
-    h += "</div>";
-  }
+  h += "</div>";
   return h + "</div>";
 }
 
 /* ------------------------------------------------------------------ 我的 */
 function myView() {
   var p = progress();
-  var prov = sttProvider();
   var h = '<div class="page-head"><h2 class="page-title font-display">我的 <span class="ko">마이</span></h2>' +
     '<div class="glass" style="margin-top:12px;display:flex;align-items:center;gap:14px;padding:16px">' +
     '<div style="position:relative;flex-shrink:0"><div style="display:flex;height:56px;width:56px;align-items:center;justify-content:center;border-radius:999px;background:conic-gradient(from 210deg,#7c5cff,#38bdf8,#7c5cff);padding:2px">' +
@@ -1927,33 +1780,12 @@ function myView() {
   [30, 45, 60, 90].forEach(function (g) {
     h += '<button type="button" class="goal-btn' + (p.dailyGoal === g ? " on" : "") + '" data-act="set-goal" data-g="' + g + '" aria-label="每日目標 ' + g + ' XP" aria-pressed="' + (p.dailyGoal === g) + '">' + g + "</button>";
   });
-  h += "</div>" + sectionTitle("用 Safari 開啟（Web App）") + installGuide() +
-        sectionTitle("雲端語音識別設定") +
-    '<div class="glass" style="padding:16px;font-size:14px;line-height:1.7">' +
-    '<p style="margin:0">新架構：錄音係裝置真錄音（MediaRecorder），錄完撳「完成」，段錄音會上傳去你揀嘅雲端 Whisper 服務轉成韓文文字再評分，唔再靠 iPhone 瀏覽器內置識別。</p>' +
-    '<p style="margin:10px 0 0;font-weight:700">供應商</p>' +
-    '<div class="seg" role="group" aria-label="揀雲端語音識別供應商">' +
-    '<button type="button" class="' + (sttSettings.provider === "groq" ? "on" : "") + '" data-act="stt-provider" data-p="groq" aria-pressed="' + (sttSettings.provider === "groq") + '">Groq（免費額度）</button>' +
-    '<button type="button" class="' + (sttSettings.provider === "openai" ? "on" : "") + '" data-act="stt-provider" data-p="openai" aria-pressed="' + (sttSettings.provider === "openai") + '">OpenAI</button></div>' +
-    '<p style="margin:8px 0 0" class="dim">模型：' + esc(prov.model) + '<br/>Endpoint：' + esc(prov.endpoint) + '</p>' +
-    '<form data-form="stt-settings" style="margin-top:12px">' +
-    '<label for="stt-key-input" style="display:block;font-weight:700;margin-bottom:6px">API key</label>' +
-    '<input id="stt-key-input" class="key-input" name="sttkey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="貼上你嘅 API key…" value="' + esc(sttSettings.apiKey) + '" />' +
-    '<div style="display:flex;gap:8px;margin-top:10px">' +
-    '<button type="submit" class="btn-grad" style="height:44px;flex:1;border-radius:999px;font-weight:700">儲存設定</button>' +
-    '<button type="button" class="ghost-btn" style="height:44px;flex:1;border-radius:999px;font-weight:700" data-act="stt-test"' + (sttTestState.testing ? " disabled" : "") + '>' + (sttTestState.testing ? "測試中…" : "測試連接") + '</button></div></form>' +
-    (sttTestState.msg ? '<p style="margin:10px 0 0;font-size:13px;line-height:1.6;word-break:break-word;color:' + (sttTestState.ok ? "#a7f3d0" : "#fda4af") + '" role="status">' + esc(sttTestState.msg) + "</p>" : "") +
-    '<p style="margin:10px 0 0" class="dim">API key 只會存喺你呢部裝置嘅瀏覽器（localStorage），唔會寫入程式碼，亦唔會傳去識別供應商以外嘅任何地方。錄音檔只會喺你撳「完成」嗰陣，傳去你揀嘅供應商做識別。</p>' +
-    '<p style="margin:12px 0 0;font-weight:700">點攞免費 Groq API key：</p>' +
-    '<ol style="margin:6px 0 0;padding-left:20px;line-height:1.7">' +
-    '<li>開 <a href="https://console.groq.com/keys" target="_blank" rel="noopener" style="color:#7dd3fc">console.groq.com</a> 註冊／登入</li>' +
-    '<li>左邊選單揀「API Keys」，撳「Create API Key」</li>' +
-    '<li>複製條 key，返嚟上面貼上，撳「儲存設定」，再撳「測試連接」驗證</li></ol></div>' +
-    sectionTitle("裝置支援") +
+  h += "</div>" + sectionTitle("朗讀語速") +
+    '<div class="glass" style="padding:16px"><p style="margin:0;font-size:14px;line-height:1.7" class="dim">調整韓文朗讀速度，全 App 共用（句子聆聽、課程例句、生字、聽對話都跟呢個速度），設定會存低，下次入嚟唔使再調。</p>' + rateControlHtml() + "</div>" +
+    sectionTitle("用 Safari 開啟（Web App）") + installGuide() +
+        sectionTitle("裝置支援") +
     '<div class="glass" style="padding:16px;font-size:14px" class="stack-sm">' +
-    "<p style=\"margin:0 0 6px\">韓文朗讀（TTS 範讀）：" + (ttsSupported() ? "支援 ✓" : "唔支援") + "</p>" +
-    "<p style=\"margin:0 0 6px\">錄音：" + (recorderSupported() ? "支援 ✓（MediaRecorder 真錄音）" : "呢個瀏覽器唔支援錄音 — 請用 Safari 開啟本頁，或者用打字輸入評分") + "</p>" +
-    "<p style=\"margin:0 0 6px\">雲端識別：" + (sttConfigured() ? "已設定 ✓（" + esc(prov.name) + " · " + esc(prov.model) + "）" : "未設定 API key — 去上面「雲端語音識別設定」貼上 key 先可以自動評分") + "</p>" +
+    "<p style=\"margin:0 0 6px\">韓文朗讀（TTS）：" + (ttsSupported() ? "支援 ✓" : "唔支援") + "</p>" +
     "<p style=\"margin:0\">開啟方式：" + (isStandalone() ? "主畫面 App 模式 ✓" : "瀏覽器入面（建議加入主畫面）") + "</p></div>" +
 sectionTitle("教材標準") +
     '<div class="glass" style="padding:16px;font-size:14px;line-height:1.7" class="dim">課程跟國立國語院（국립국어원）標準語同《표준 발음법》、世宗學堂初級課程同 TOPIK I 大綱編排；羅馬拼音用 Revised Romanization of Korean。敬語跟現行教法分三層：합쇼체、해요체、반말 해체，再分主體敬語 -시-、客體敬語同詞彙敬語。</div>' +
@@ -1979,8 +1811,8 @@ function navHtml() {
   }
   return '<nav class="bottom" aria-label="主要導航"><div class="inner">' +
     btn("home", "home", "主頁", "홈") + btn("learn", "book", "學習", "학습") +
-    '<div class="nav-mid"><button type="button" data-act="tab" data-t="speak" aria-label="AI 對話 말하기"' + (ui.tab === "speak" ? ' aria-current="page"' : "") + ">" + ic("mic", 24, "#fff") + "</button>" +
-    '<span class="' + (ui.tab === "speak" ? "on" : "") + '">AI 對話</span></div>' +
+    '<div class="nav-mid"><button type="button" data-act="tab" data-t="listen" aria-label="句子聆聽 듣기"' + (ui.tab === "listen" ? ' aria-current="page"' : "") + ">" + ic("phones", 24, "#fff") + "</button>" +
+    '<span class="' + (ui.tab === "listen" ? "on" : "") + '">聆聽</span></div>' +
     btn("stats", "chart", "統計", "분석") + btn("my", "user", "我的", "마이") +
     "</div></nav>";
 }
@@ -1988,7 +1820,7 @@ function render() {
   var main = "";
   if (ui.tab === "home") main = homeView();
   else if (ui.tab === "learn") main = learnView();
-  else if (ui.tab === "speak") main = speakView();
+  else if (ui.tab === "listen") main = listenTabView();
   else if (ui.tab === "stats") main = statsView();
   else main = myView();
   document.getElementById("app").innerHTML = '<main class="wrap">' + main + "</main>" + navHtml();
@@ -2026,8 +1858,8 @@ document.addEventListener("click", function (e) {
       if (t === "learn" && ui.tab !== "learn") ui.learnPage = "menu";
       ui.tab = t; render(); scrollTop(); break;
     }
-    case "go-learn": ui.tab = "learn"; ui.learnPage = el.getAttribute("data-page"); render(); scrollTop(); break;
-    case "go-speak": ui.tab = "speak"; ui.scenarioId = null; render(); scrollTop(); break;
+    case "go-learn": { var pg = el.getAttribute("data-page"); if (pg === "listening") { ui.tab = "listen"; ui.scenarioId = null; } else { ui.tab = "learn"; ui.learnPage = pg; } render(); scrollTop(); break; }
+    case "go-listen": ui.tab = "listen"; ui.scenarioId = null; render(); scrollTop(); break;
     case "learn-menu": ui.learnPage = "menu"; render(); scrollTop(); break;
     case "grammar-list": ui.learnPage = "grammar"; render(); scrollTop(); break;
     case "vocab-menu": ui.learnPage = "vocab"; render(); scrollTop(); break;
@@ -2066,13 +1898,9 @@ document.addEventListener("click", function (e) {
       var deck = DECKS.find(function (d) { return d.id === ui.deckId; }) || DECKS[0];
       completeItem("deck-" + deck.id, 15, deck.words.length); render(); break;
     }
-    case "lab-toggle": {
-      var i2 = Number(el.getAttribute("data-i"));
-      labOpen = labOpen === i2 ? -1 : i2; render(); break;
-    }
     case "culture-play": {
       var item = CULTURE_ITEMS[cultureSt.idx];
-      if (item) speakKorean(item.ko, 0.88);
+      if (item) speakKorean(item.ko);
       break;
     }
     case "culture-pick": {
@@ -2089,88 +1917,28 @@ document.addEventListener("click", function (e) {
       render(); break;
     }
     case "culture-restart": cultureSt = { idx: 0, picked: null, correct: 0 }; render(); break;
-    case "dlg-start": {
-      var sc = SCENARIOS.find(function (s) { return s.id === ui.scenarioId; });
-      if (sc && dlg) {
-        dlg.started = true;
-        var first = sc.turns[0];
-        dlg.msgs = [{ from: "ai", ko: first.ai, rr: first.aiRr, zh: first.aiZh }];
-        render();
-        speakKorean(first.ai);
-      }
-      break;
+    case "listen-play": if (listenSt.current) speakKorean(listenSt.current.ko); break;
+    case "listen-reveal": {
+      if (listenSt.current && !listenSt.revealed) { listenSt.revealed = true; recordListen(listenSt.current.ko); }
+      render(); break;
     }
-    case "dlg-next": {
-      var sc2 = SCENARIOS.find(function (s) { return s.id === ui.scenarioId; });
-      if (!sc2 || !dlg) break;
-      var nextIdx = dlg.turnIdx + 1;
-      dlg.lastScore = null;
-      if (nextIdx >= sc2.turns.length) {
-        dlg.finished = true;
-        completeItem("scenario-" + sc2.id, 25, 0);
-        render();
-      } else {
-        dlg.turnIdx = nextIdx;
-        var t2 = sc2.turns[nextIdx];
-        dlg.msgs.push({ from: "ai", ko: t2.ai, rr: t2.aiRr, zh: t2.aiZh });
-        render();
-        speakKorean(t2.ai);
-      }
-      break;
-    }
-    case "dlg-restart": dlg = { scenarioId: ui.scenarioId, turnIdx: 0, msgs: [], started: false, finished: false, lastScore: null }; render(); break;
-    case "vp-mic": {
-      var cap = vpInstances[el.getAttribute("data-key")];
-      if (!cap || cap.transcribing) break;
-      if (cap.recording) capStop(cap);
-      else { cap.result = null; capStart(cap); }
-      break;
-    }
-    case "vp-type-toggle": {
-      var cap2 = vpInstances[el.getAttribute("data-key")];
-      if (cap2) { cap2.showType = !cap2.showType; render(); }
-      break;
-    }
-    case "vp-transcribe": {
-      var cap3 = vpInstances[el.getAttribute("data-key")];
-      if (cap3) capTranscribe(cap3);
-      break;
-    }
-    case "go-my": ui.tab = "my"; render(); scrollTop(); break;
-    case "stt-provider": {
-      var np = el.getAttribute("data-p");
-      if (STT_PROVIDERS[np]) {
-        sttSettings.provider = np;
-        saveSttSettings();
-        sttTestState.msg = ""; sttTestState.ok = null;
-        render();
-      }
-      break;
-    }
-    case "stt-test": {
-      var keyInput = document.querySelector('input[name="sttkey"]');
-      if (keyInput) { sttSettings.apiKey = keyInput.value.trim(); saveSttSettings(); }
-      if (sttTestState.testing) break;
-      sttTestState.testing = true;
-      sttTestState.ok = null;
-      sttTestState.msg = "測試中…正在用你嘅 key 向 " + sttProvider().name + " 查詢模型列表。";
-      render();
-      testSttConnection().then(function (res) {
-        sttTestState.testing = false;
-        sttTestState.ok = res.ok;
-        sttTestState.msg = res.msg;
-        render();
-      });
+    case "listen-next": listenNext(); scrollTop(); break;
+    case "listen-level": listenSt.level = el.getAttribute("data-l") || "I"; listenSt.current = genSentenceFresh(); listenSt.revealed = false; render(); break;
+    case "listen-theme": listenSt.theme = el.getAttribute("data-t") || "all"; listenSt.current = genSentenceFresh(); listenSt.revealed = false; render(); break;
+    case "dlg-play-all": {
+      var sc3 = SCENARIOS.find(function (x) { return x.id === ui.scenarioId; });
+      if (sc3) { var texts = []; sc3.turns.forEach(function (t) { texts.push(t.ai); texts.push(t.expected); }); speakSequence(texts); }
       break;
     }
     case "set-goal": S.dailyGoal = Number(el.getAttribute("data-g")); saveState(); render(); break;
+    case "tts-rate": setTtsRate(parseFloat(el.getAttribute("data-r"))); render(); break;
     case "reset-ask": confirmReset = true; render(); break;
     case "reset-cancel": confirmReset = false; render(); break;
     case "reset-confirm": {
       var goal = S.dailyGoal;
       S = defaultState(); S.dailyGoal = goal; S.dailyDate = dayKeyHK(0);
       saveState(); confirmReset = false;
-      vpInstances = {}; dlg = null;
+      dlg = null; listenSt.current = null; listenSt.revealed = false;
       render(); break;
     }
   }
@@ -2182,20 +1950,6 @@ document.addEventListener("submit", function (e) {
   var kind = form.getAttribute("data-form");
   if (kind === "tutor") {
     askTutor(form.querySelector('input[name="q"]').value);
-  } else if (kind === "stt-settings") {
-    var keyEl = form.querySelector('input[name="sttkey"]');
-    sttSettings.apiKey = keyEl ? keyEl.value.trim() : "";
-    saveSttSettings();
-    sttTestState.ok = sttConfigured();
-    sttTestState.msg = sttConfigured()
-      ? "設定已儲存 ✓ 供應商：" + sttProvider().name + "，模型：" + sttProvider().model + "。撳「測試連接」驗證條 key 用唔用到。"
-      : "已儲存（API key 係空嘅）：未設定 key 時錄音照樣用到，但唔會自動評分。";
-    render();
-  } else if (kind === "vp-type") {
-    var cap = vpInstances[form.getAttribute("data-key")];
-    var input = form.querySelector('input[name="typed"]');
-    var val = input.value.trim();
-    if (cap && val) { cap.typed = ""; cap.startedAt = Date.now() - 10000; capEvaluate(cap, val); }
   }
 });
 
