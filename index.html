@@ -4,8 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
-    <meta name="build" content="20261229-0539" />
-    <!-- build:20261229-0539 -->
+    <meta name="build" content="20261229-0557" />
+    <!-- build:20261229-0557 -->
     <meta name="theme-color" content="#070b1e" />
     <!-- Web App (PWA)：Safari「加入主畫面」全螢幕開啟 -->
     <meta name="mobile-web-app-capable" content="yes" />
@@ -168,6 +168,8 @@
       .err-text { margin-top: 8px; font-size: 14px; line-height: 1.6; color: #fda4af; }
       .notice-text { margin-top: 8px; font-size: 12px; line-height: 1.6; color: #7dd3fc; }
       .warn-text { margin-top: 8px; font-size: 12px; line-height: 1.6; color: #fcd34d; }
+      .key-input { height: 48px; width: 100%; border-radius: 12px; padding: 0 14px; font-size: 14px; outline: none; background: rgba(255,255,255,.06); border: 1px solid var(--border); color: var(--text); }
+      .eq span { transition: height .1s linear; }
     </style>
   </head>
   <body>
@@ -176,7 +178,7 @@
 "use strict";
 /* =====================================================================
    鍵燦娜 韓文學習 — 網頁版（靜態單頁）
-   進度以瀏覽器 localStorage 儲存；語音用 Web Speech API（ko-KR）。
+   進度以瀏覽器 localStorage 儲存；錄音用 MediaRecorder 真錄音，識別用雲端 Whisper（Groq／OpenAI，API key 由用戶喺「我的」設定，只存 localStorage）。
    ===================================================================== */
 
 // ---------------------------------------------------------------- 語音工具
@@ -198,7 +200,6 @@ function speakKorean(text, rate) {
 if ("speechSynthesis" in window) { try { window.speechSynthesis.getVoices(); } catch (e) {} }
 
 function ttsSupported() { return "speechSynthesis" in window; }
-function recognitionSupported() { return Boolean(window.SpeechRecognition || window.webkitSpeechRecognition); }
 function isStandalone() {
   return Boolean(window.navigator.standalone) || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
 }
@@ -223,33 +224,105 @@ function stopStream(stream) {
   if (!stream) return;
   stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
 }
-/* 咪高峰權限狀態快取：頁面載入／首次互動時用 Permissions API 預先查（唔會彈權限窗），
-   咁㩒咪嗰刻如果已知 granted，就可以喺用戶手勢事件入面同步 start 識別，
-   唔使隔住長 async — iOS Safari 隔咗手勢會靜默失敗。 */
-var micPermState = "unknown";
-function refreshMicPermission() {
-  if (!navigator.permissions || !navigator.permissions.query) return;
+
+/* ------------------------------------------------ 雲端語音識別設定
+   新架構：錄音用裝置本身嘅 MediaRecorder 真錄音，識別就將錄音檔上傳去
+   用戶自己設定嘅雲端 Whisper 服務（Groq／OpenAI），唔再用瀏覽器內置
+   嘅 SpeechRecognition。API key 只存喺呢部裝置嘅 localStorage，
+   唔會寫入程式碼，亦唔會傳去識別供應商以外嘅任何地方。 */
+var STT_LS_KEY = "jiancanna-stt-settings-v1";
+var STT_PROVIDERS = {
+  groq: {
+    name: "Groq",
+    endpoint: "https://api.groq.com/openai/v1/audio/transcriptions",
+    modelsEndpoint: "https://api.groq.com/openai/v1/models",
+    model: "whisper-large-v3-turbo"
+  },
+  openai: {
+    name: "OpenAI",
+    endpoint: "https://api.openai.com/v1/audio/transcriptions",
+    modelsEndpoint: "https://api.openai.com/v1/models",
+    model: "whisper-1"
+  }
+};
+var sttSettings = { provider: "groq", apiKey: "" };
+function loadSttSettings() {
   try {
-    navigator.permissions.query({ name: "microphone" }).then(function (st) {
-      micPermState = st.state === "granted" ? "granted" : st.state === "denied" ? "denied" : "unknown";
-      st.onchange = function () {
-        micPermState = st.state === "granted" ? "granted" : st.state === "denied" ? "denied" : "unknown";
-      };
-    }).catch(function () {});
+    var raw = localStorage.getItem(STT_LS_KEY);
+    if (raw) {
+      var parsed = JSON.parse(raw);
+      if (parsed && STT_PROVIDERS[parsed.provider]) sttSettings.provider = parsed.provider;
+      if (parsed && typeof parsed.apiKey === "string") sttSettings.apiKey = parsed.apiKey;
+    }
   } catch (e) {}
 }
-/* 「試咪」專用：攞一次 stream 確認權限，一確認即刻 stop 晒 tracks 完全釋放，
-   絕對唔會留住條串流同 SpeechRecognition 同時運行（iOS 上兩者爭咪就係
-   「錄緊但收唔到音」嘅主因）。 */
-function probeAndRelease() {
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    return Promise.resolve("unavailable");
-  }
-  return navigator.mediaDevices.getUserMedia({ audio: true }).then(
-    function (stream) { stopStream(stream); micPermState = "granted"; return "granted"; },
-    function () { micPermState = "denied"; return "denied"; }
-  );
+function saveSttSettings() {
+  try { localStorage.setItem(STT_LS_KEY, JSON.stringify(sttSettings)); } catch (e) {}
 }
+function sttProvider() { return STT_PROVIDERS[sttSettings.provider] || STT_PROVIDERS.groq; }
+function sttConfigured() { return sttSettings.apiKey.trim().length > 0; }
+loadSttSettings();
+
+function extForMime(mime) {
+  var m = String(mime || "").toLowerCase();
+  if (m.indexOf("mp4") >= 0 || m.indexOf("m4a") >= 0 || m.indexOf("aac") >= 0) return "mp4";
+  if (m.indexOf("webm") >= 0) return "webm";
+  if (m.indexOf("ogg") >= 0) return "ogg";
+  if (m.indexOf("wav") >= 0) return "wav";
+  if (m.indexOf("mpeg") >= 0 || m.indexOf("mp3") >= 0) return "mp3";
+  return "mp4";
+}
+/* 將錄音檔上傳去雲端識別。成功 resolve 韓文文字；失敗 reject 一個 Error，
+   message 包含 HTTP 狀態同供應商回傳嘅錯誤原文，唔會吞咗變「請重試」。 */
+function transcribeAudio(blob, mimeType) {
+  var prov = sttProvider();
+  var key = sttSettings.apiKey.trim();
+  var fd = new FormData();
+  fd.append("file", blob, "recording." + extForMime(mimeType || blob.type));
+  fd.append("model", prov.model);
+  fd.append("language", "ko");
+  fd.append("response_format", "json");
+  return fetch(prov.endpoint, {
+    method: "POST",
+    headers: { "Authorization": "Bearer " + key },
+    body: fd
+  }).then(function (resp) {
+    return resp.text().then(function (bodyText) {
+      if (!resp.ok) {
+        throw new Error(prov.name + " 識別失敗（HTTP " + resp.status + " " + resp.statusText + "）： " + bodyText.slice(0, 500));
+      }
+      var data;
+      try { data = JSON.parse(bodyText); }
+      catch (e) { throw new Error(prov.name + " 回傳咗唔係 JSON 嘅內容（HTTP " + resp.status + "）： " + bodyText.slice(0, 300)); }
+      return typeof data.text === "string" ? data.text.trim() : "";
+    });
+  }).catch(function (err) {
+    if (err && err.message && err.message.indexOf("HTTP") >= 0) throw err;
+    throw new Error("連唔到 " + prov.name + " 識別服務（網絡錯誤）： " + (err && err.message ? err.message : String(err)));
+  });
+}
+/* 測試連接：用設定咗嘅 key 查詢模型列表，成功／失敗都顯示供應商真實回應。 */
+function testSttConnection() {
+  var prov = sttProvider();
+  var key = sttSettings.apiKey.trim();
+  if (!key) return Promise.resolve({ ok: false, msg: "未輸入 API key，請先貼上 key 再測試。" });
+  return fetch(prov.modelsEndpoint, {
+    method: "GET",
+    headers: { "Authorization": "Bearer " + key }
+  }).then(function (resp) {
+    return resp.text().then(function (bodyText) {
+      if (resp.ok) {
+        var hasModel = bodyText.indexOf(prov.model) >= 0;
+        return { ok: true, msg: prov.name + " 連接成功 ✓（HTTP " + resp.status + "）" + (hasModel ? "，模型列表入面搵到 " + prov.model + "。" : "。") };
+      }
+      return { ok: false, msg: prov.name + " 連接失敗（HTTP " + resp.status + " " + resp.statusText + "）： " + bodyText.slice(0, 500) };
+    });
+  }).catch(function (err) {
+    return { ok: false, msg: "連唔到 " + prov.name + "（網絡錯誤）： " + (err && err.message ? err.message : String(err)) };
+  });
+}
+var sttTestState = { testing: false, msg: "", ok: null };
+
 function createLevelMeter(stream, onLevel) {
   var raf = 0, closed = false;
   try {
@@ -279,138 +352,23 @@ function recorderSupported() {
 function startAudioRecorder(stream) {
   var chunks = [];
   var rec = new MediaRecorder(stream);
+  var mimeType = rec.mimeType || "audio/mp4";
   rec.ondataavailable = function (e) { if (e.data.size > 0) chunks.push(e.data); };
   rec.start(250);
   return {
+    mimeType: mimeType,
     stop: function () {
       return new Promise(function (resolve) {
         rec.onstop = function () {
           if (chunks.length === 0) { resolve(null); return; }
-          var blob = new Blob(chunks, { type: rec.mimeType || "audio/mp4" });
-          resolve(URL.createObjectURL(blob));
+          var blob = new Blob(chunks, { type: mimeType });
+          resolve({ url: URL.createObjectURL(blob), blob: blob, mimeType: mimeType });
         };
         try { rec.stop(); } catch (e) { resolve(null); }
       });
     }
   };
 }
-
-var FATAL_SR_ERRORS = { "not-allowed": 1, "service-not-allowed": 1, "audio-capture": 1, "language-not-supported": 1, "bad-grammar": 1 };
-/* iOS Safari 專用策略：
-   - continuous=false 單句模式（iOS 唔真正支援 continuous），onend 後如果用戶
-     仲喺錄音狀態就隔 250ms 自動續接，直到㩒停或者攞到結果。
-   - onaudiostart 看門狗：start 後 2.5 秒內冇 onaudiostart，即係根本冇音訊入到，
-     判定今次啟動失敗，abort + 重啟（最多 2 次），唔等 no-speech。
-   - 停喺「等緊聲」超過 5 秒冇任何聲音／結果，自動重啟一次並顯示重連狀態。
-   - 呢個模組運行期間，外部絕對唔可以同時開 getUserMedia／AudioContext 串流。 */
-function startRecognition(callbacks) {
-  var Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!Ctor) return null;
-  var stopped = false, delivered = false, ended = false;
-  var finalText = "", lastError = "", current = null;
-  var audioRetries = 0, stuckRestarts = 0, silentCycles = 0;
-  var timers = [];
-  function later(fn, ms) { var id = setTimeout(fn, ms); timers.push(id); return id; }
-  function clearTimers() { timers.forEach(function (id) { clearTimeout(id); }); timers = []; }
-  function setStage(s) { if (callbacks.onStage) callbacks.onStage(s); }
-  function finish() { if (ended) return; ended = true; clearTimers(); callbacks.onEnd(); }
-  function fail(err) { if (ended) return; callbacks.onError(err); finish(); }
-  function launch(isReconnect) {
-    if (stopped || ended) return;
-    var rec;
-    try { rec = new Ctor(); } catch (e) { fail("start-failed"); return; }
-    current = rec;
-    rec.lang = "ko-KR";
-    rec.interimResults = true;
-    rec.continuous = false;
-    rec.maxAlternatives = 1;
-    var gotAudio = false, gotSpeech = false, settled = false;
-    setStage(isReconnect ? "reconnecting" : "waiting");
-    function settle(action) { if (settled) return; settled = true; action(); }
-    rec.onaudiostart = function () { gotAudio = true; setStage("sound"); };
-    rec.onsoundstart = function () { setStage("sound"); };
-    rec.onspeechstart = function () { gotSpeech = true; setStage("speech"); };
-    rec.onresult = function (e) {
-      var interim = "";
-      for (var i = e.resultIndex; i < e.results.length; i++) {
-        var item = e.results[i];
-        var text = (item[0] && item[0].transcript) || "";
-        if (item.isFinal) finalText += text; else interim += text;
-      }
-      if (interim || finalText) setStage("speech");
-      if (callbacks.onInterim) callbacks.onInterim((finalText + interim).trim());
-    };
-    rec.onerror = function (e) { lastError = e.error || ""; };
-    rec.onend = function () {
-      if (stopped) {
-        var t = finalText.trim();
-        if (t && !delivered) { delivered = true; callbacks.onResult(t); }
-        finish();
-        return;
-      }
-      settle(function () {
-        if (ended) return;
-        var text = finalText.trim();
-        if (text) { delivered = true; callbacks.onResult(text); finish(); return; }
-        if (lastError && FATAL_SR_ERRORS[lastError]) { fail(lastError); return; }
-        if (!gotAudio) {
-          if (audioRetries < 2) { audioRetries++; lastError = ""; setStage("reconnecting"); later(function () { launch(true); }, 300); return; }
-          fail(lastError || "no-speech"); return;
-        }
-        silentCycles++;
-        if (silentCycles > 8) { fail("no-speech"); return; }
-        lastError = "";
-        later(function () { launch(false); }, 250);
-      });
-    };
-    later(function () {
-      if (settled || stopped || ended || gotAudio) return;
-      settle(function () {
-        try { rec.abort(); } catch (e) {}
-        if (audioRetries < 2) { audioRetries++; setStage("reconnecting"); later(function () { launch(true); }, 300); }
-        else fail(lastError || "no-speech");
-      });
-    }, 2500);
-    later(function () {
-      if (settled || stopped || ended || gotSpeech || finalText.trim()) return;
-      if (stuckRestarts >= 1) return;
-      stuckRestarts++;
-      settle(function () {
-        try { rec.abort(); } catch (e) {}
-        setStage("reconnecting");
-        later(function () { launch(true); }, 300);
-      });
-    }, 5000);
-    try { rec.start(); }
-    catch (e) {
-      settle(function () {
-        if (stopped || ended) return;
-        if (audioRetries < 2) { audioRetries++; later(function () { launch(true); }, 300); }
-        else fail("start-failed");
-      });
-    }
-  }
-  launch(false);
-  return {
-    stop: function () {
-      stopped = true;
-      var text = finalText.trim();
-      if (text && !delivered) { delivered = true; callbacks.onResult(text); }
-      try { if (current) current.stop(); } catch (e) {}
-      later(finish, 600);
-    },
-    /* 開始新一次錄音之前用：即刻 abort 舊實例、清晒計時器，等狀態完全乾淨 */
-    abort: function () {
-      stopped = true;
-      delivered = true;
-      try { if (current) current.abort(); } catch (e) {}
-      current = null;
-      finish();
-    }
-  };
-}
-refreshMicPermission();
-document.addEventListener("pointerdown", function () { refreshMicPermission(); }, { once: true });
 
 // ------------------------------------------------------------- 發音評分
 function syllablesOf(text) {
@@ -470,16 +428,11 @@ function contentScore(expectedKeywords, heard) {
 function voiceErrorText(error) {
   switch (error) {
     case "not-allowed":
-    case "service-not-allowed":
-      return "咪高峰／語音識別權限俾唔到。iPhone 請去「設定 → 私隱與保安 → 咪高峰」同「語音識別」開返俾 Safari；如果而家喺 App 內置瀏覽器入面，嗰度通常開唔到語音識別，請跟下面教學用 Safari 開啟。";
-    case "audio-capture":
-      return "搵唔到可用嘅咪高峰。檢查下有冇插住耳機／藍牙裝置搶咗咪，或者改用打字輸入。";
-    case "network":
-      return "語音識別服務連唔到（識別係經網絡做嘅）。檢查網絡連線，返到有網絡嘅地方再試，或者用打字輸入。";
-    case "no-speech":
-      return "重試咗幾次都未收到清晰語音。請貼近咪高峰、用正常音量講成句韓文再試；如果喺 App 內置瀏覽器，嗰度嘅語音識別好易收唔到聲——跟下面教學用 Safari 開啟會穩好多；而家可以先用打字輸入評分。";
+      return "咪高峰權限俾唔到，所以錄唔到音。iPhone 請去「設定 → 私隱與保安 → 咪高峰」開返俾 Safari／鍵燦娜；如果而家喺 App 內置瀏覽器入面開，請改用 Safari 開啟本頁再錄。";
+    case "unavailable":
+      return "呢個瀏覽器開唔到咪高峰錄音。請用 iPhone Safari 開啟本頁，或者用打字輸入評分。";
     default:
-      return "語音識別開唔到。建議用 Safari 開啟本頁（見下面教學），或者用打字輸入評分。";
+      return "錄音開唔到：" + String(error || "未知錯誤");
   }
 }
 </script>
@@ -1127,14 +1080,14 @@ function waveArt(bars, height) {
 function installGuide() {
   if (isStandalone()) {
     return '<div class="glass" style="margin-top:16px;display:flex;align-items:center;gap:10px;padding:14px;font-size:14px">' +
-      ic("check", 17, "#34d399") + "<span>你而家用緊主畫面 App 模式開啟，語音功能喺呢個模式最穩定。</span></div>";
+      ic("check", 17, "#34d399") + "<span>你而家用緊主畫面 App 模式開啟，全螢幕用最方便。</span></div>";
   }
   var inApp = likelyInAppBrowser();
   var mid = inApp
-    ? '<p style="margin:4px 0 0;font-size:14px;line-height:1.6;color:#fcd34d">你而家喺 App 內置瀏覽器入面，嗰度嘅語音識別好易「收唔到聲」。請改用 iPhone Safari 開啟本頁，再加入主畫面，好似 App 咁用。</p>'
-    : '<p style="margin:4px 0 0;font-size:14px;line-height:1.6" class="dim">將鍵燦娜加入 iPhone 主畫面，之後全螢幕開啟，語音練習同發音評分會穩定好多。</p>';
+    ? '<p style="margin:4px 0 0;font-size:14px;line-height:1.6;color:#fcd34d">你而家喺 App 內置瀏覽器入面，嗰度開咪錄音可能俾系統限制。請改用 iPhone Safari 開啟本頁，再加入主畫面，好似 App 咁用。</p>'
+    : '<p style="margin:4px 0 0;font-size:14px;line-height:1.6" class="dim">將鍵燦娜加入 iPhone 主畫面，之後全螢幕開啟，好似真 App 咁用；錄音同雲端識別評分都喺呢個模式最順。</p>';
   return '<div class="glow-border" style="margin-top:16px;padding:16px">' +
-    '<p style="margin:0;font-size:15px;font-weight:700">用 Safari 開啟＋加入主畫面，語音先至穩</p>' + mid +
+    '<p style="margin:0;font-size:15px;font-weight:700">用 Safari 開啟＋加入主畫面</p>' + mid +
     '<ol style="margin:10px 0 0;padding-left:20px;font-size:14px;line-height:1.7">' +
     '<li><b class="sky">步驟 1</b>：用 Safari 開住本頁，撳瀏覽器嘅「分享」掣（方框加向上箭嘴）</li>' +
     '<li><b class="sky">步驟 2</b>：喺分享選單揀「加入主畫面」</li>' +
@@ -1163,18 +1116,22 @@ function scoreView(result, heard) {
   return h;
 }
 
-/* ------------------------------------------------- 語音練習（錄音評分） */
+/* ------------------------------------------------- 語音練習（真錄音＋雲端識別評分）
+   流程：撳咪 → getUserMedia + MediaRecorder 真錄音（AnalyserNode 出真音量，
+   出聲先郁、靜就停）→ 撳「完成」→ 停錄、可即刻重播 → 將錄音檔上傳去
+   「我的」入面設定嘅雲端 Whisper 識別 → 攞返韓文文字 → 逐音節比對評分。
+   全程唔用瀏覽器內置 SpeechRecognition。 */
 var vpSeq = 0;
 var vpInstances = {};
 function newCapture(key, target, kind, onScored) {
   var cap = {
     key: key, target: target, kind: kind, onScored: onScored,
-    recording: false, interim: "", level: 0, error: "", notice: "",
-    showType: false, playbackUrl: null, result: null, heard: "", typed: "",
-    recHandle: null, audioRec: null, meterOff: null, stream: null,
-    delivered: false, startedAt: 0,
-    stage: "idle", session: 0, mode: "sr",
-    lastSpeechAt: 0, uiTimer: null, eqHeights: [20, 20, 20, 20, 20]
+    recording: false, transcribing: false, level: 0, error: "", notice: "",
+    showType: false, playbackUrl: null, audioBlob: null, audioMime: "",
+    result: null, heard: "", typed: "",
+    audioRec: null, meterOff: null, stream: null,
+    startedAt: 0, durationSec: 0, session: 0, uiTimer: null,
+    eqHeights: [6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6]
   };
   vpInstances[key] = cap;
   return cap;
@@ -1186,22 +1143,21 @@ function getCapture(key, target, kind, onScored) {
   return cap;
 }
 function capCleanup(cap) {
-  /* 錄完（成功定失敗）完全釋放：停 UI 計時、關音量監測、stop 晒咪串流 tracks，
-     令 iOS 通話模式即刻完結，狀態返到乾淨初始值，唔使 refresh 就可以再錄。 */
+  /* 完全釋放錄音資源：停 UI 計時、關音量監測、stop 晒咪串流 tracks，
+     令 iOS 通話模式即刻完結，唔使 refresh 就可以再錄。 */
   if (cap.uiTimer) { clearInterval(cap.uiTimer); cap.uiTimer = null; }
   if (cap.meterOff) { cap.meterOff(); cap.meterOff = null; }
-  stopStream(cap.stream); cap.stream = null; cap.level = 0;
-  cap.lastSpeechAt = 0; cap.eqHeights = [20, 20, 20, 20, 20];
-  cap.stage = "idle";
-  cap.startedAt = 0;
+  stopStream(cap.stream); cap.stream = null;
+  cap.level = 0;
+  cap.eqHeights = [6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6];
 }
 function fmtElapsed(sec) {
   var m = Math.floor(sec / 60), s = sec % 60;
   return m + ":" + (s < 10 ? "0" : "") + s;
 }
-/* UI 時鐘：每 250ms 更新計時大字 + 均衡器。均衡器唔係音量錶：
-   只喺最近 700ms 內真係有語音事件（onspeechstart／interim result／錄音模式真音量）
-   先郁，一靜即刻停返喺平位，唔會自己無限郁落去扮收音。 */
+/* UI 時鐘：更新計時大字（每次錄音 startedAt 重新 set，所以一定由 0:00 開始）
+   ＋音量格。音量格唔係動畫：每格高度直接嚟自 AnalyserNode 計出嘅真音量
+   （cap.level），出聲先升、靜就跌返落底位。 */
 function capStartUiClock(cap) {
   if (cap.uiTimer) clearInterval(cap.uiTimer);
   var session = cap.session;
@@ -1209,209 +1165,168 @@ function capStartUiClock(cap) {
     if (cap.session !== session || !cap.recording) { clearInterval(cap.uiTimer); cap.uiTimer = null; return; }
     var t = document.querySelector('[data-timer="' + cap.key + '"]');
     if (t && cap.startedAt) t.textContent = fmtElapsed(Math.max(0, Math.floor((Date.now() - cap.startedAt) / 1000)));
-    var active = (Date.now() - cap.lastSpeechAt) < 700;
-    if (active) {
-      for (var i = 0; i < 5; i++) cap.eqHeights[i] = 30 + Math.round(Math.random() * 70);
-    } else {
-      cap.eqHeights = [20, 20, 20, 20, 20];
-    }
+    cap.eqHeights.shift();
+    cap.eqHeights.push(Math.round(6 + Math.min(1, cap.level) * 94));
     var bars = document.querySelectorAll('[data-eq="' + cap.key + '"] span');
-    for (var j = 0; j < bars.length; j++) bars[j].style.height = cap.eqHeights[j] + "%";
-  }, 130);
+    for (var j = 0; j < bars.length && j < cap.eqHeights.length; j++) bars[j].style.height = cap.eqHeights[j] + "%";
+    capSetMeterDom(cap);
+  }, 100);
 }
 function capEvaluate(cap, text) {
   var r = scorePronunciation(cap.target, text);
   cap.heard = text;
   cap.result = r;
-  var seconds = Math.max(5, Math.min(120, Math.round((Date.now() - cap.startedAt) / 1000) || 15));
+  var seconds = cap.durationSec > 0
+    ? Math.max(5, Math.min(120, cap.durationSec))
+    : Math.max(5, Math.min(120, Math.round((Date.now() - cap.startedAt) / 1000) || 15));
   if (cap.kind === "dialogue") seconds = 20;
   recordScore(cap.kind, cap.target, text, r.score, seconds);
   render();
   if (cap.onScored) cap.onScored(r.score, text);
 }
 function stageText(cap) {
-  if (cap.mode === "recorder") return cap.level > 0.04 ? "收到聲音 ✓ — 均衡器郁緊" : "未收到聲 — 對住咪講嘢，均衡器郁先係收到";
-  switch (cap.stage) {
-    case "sound": return "收到聲音 ✓";
-    case "speech": return "聽到你講緊韓文，識別中…";
-    case "reconnecting": return "重新連接咪高峰中…";
-    default: return "咪高峰開咗，等緊你出聲…";
-  }
+  return cap.level > 0.05
+    ? "收到聲音 ✓ — 音量格跟住你把聲郁緊"
+    : "未收到聲 — 對住咪講嘢，音量格郁先係真係收到";
 }
-function stageColor(cap) {
-  if (cap.mode === "recorder") return cap.level > 0.04 ? "#34d399" : "#fbbf24";
-  if (cap.stage === "sound" || cap.stage === "speech") return "#34d399";
-  if (cap.stage === "reconnecting") return "#fb4d6d";
-  return "#fbbf24";
-}
+function stageColor(cap) { return cap.level > 0.05 ? "#34d399" : "#fbbf24"; }
 function capSetMeterDom(cap) {
   var state = document.querySelector('[data-meter-state="' + cap.key + '"]');
   if (state) { state.textContent = stageText(cap); state.style.color = stageColor(cap); }
-  var inter = document.querySelector('[data-interim="' + cap.key + '"]');
-  if (inter) {
-    if (cap.interim) {
-      inter.textContent = "你講緊：" + cap.interim;
-      inter.className = "rec-live";
-    } else {
-      inter.textContent = cap.mode === "recorder" ? "等緊你出聲…（出聲之後呢度會即刻出返你講嘅字）" : "等緊你出聲…";
-      inter.className = "rec-live waiting";
-    }
-  }
-}
-/* 正式識別：呢一刻開始，頁面唔會持有任何 getUserMedia／AudioContext 串流，
-   等 SpeechRecognition 獨佔咪高峰（修「錄緊但收唔到音」嘅主因）。 */
-function beginRecognition(cap, session) {
-  var handle = startRecognition({
-    onStage: function (stage) {
-      if (cap.session !== session) return;
-      cap.stage = stage;
-      if (stage === "sound" || stage === "speech") cap.lastSpeechAt = Date.now();
-      capSetMeterDom(cap);
-    },
-    onInterim: function (text) {
-      if (cap.session !== session) return;
-      cap.interim = text;
-      if (text) cap.lastSpeechAt = Date.now();
-      capSetMeterDom(cap);
-    },
-    onResult: function (text) {
-      if (cap.session !== session || cap.delivered) return;
-      cap.delivered = true;
-      capEvaluate(cap, text);
-    },
-    onError: function (err) { if (cap.session !== session) return; cap.error = voiceErrorText(err); cap.showType = true; },
-    onEnd: function () { if (cap.session !== session) return; cap.recording = false; cap.recHandle = null; capCleanup(cap); render(); }
-  });
-  if (!handle) {
-    cap.recording = false; capCleanup(cap);
-    cap.error = "語音識別開唔到。建議用 Safari 開啟本頁，或者用打字輸入。";
-    cap.showType = true; render(); return;
-  }
-  cap.recHandle = handle;
-  cap.recording = true;
-  cap.startedAt = Date.now();
-  render();
-  capStartUiClock(cap);
-}
-/* 錄音後備模式（冇語音識別先用）：得呢個模式可以開咪串流做音量條＋MediaRecorder，
-   因為佢唔會同 SpeechRecognition 同時運行。 */
-function startRecorderMode(cap, session) {
-  probeMicrophone().then(function (probe) {
-    if (cap.session !== session) { stopStream(probe.stream); return; }
-    if (probe.status === "denied") {
-      cap.error = voiceErrorText("not-allowed"); cap.showType = true; render(); return;
-    }
-    if (!probe.stream) {
-      cap.recording = false;
-      cap.error = "開唔到咪高峰。請用 Safari 開啟本頁，或者用打字輸入。";
-      cap.showType = true; render(); return;
-    }
-    cap.mode = "recorder";
-    cap.stream = probe.stream;
-    cap.meterOff = createLevelMeter(probe.stream, function (lv) {
-      cap.level = lv;
-      if (lv > 0.04) cap.lastSpeechAt = Date.now();
-      capSetMeterDom(cap);
-    });
-    cap.audioRec = startAudioRecorder(probe.stream);
-    cap.recording = true;
-    cap.startedAt = Date.now();
-    cap.notice = "呢個瀏覽器冇語音識別功能，而家係錄音模式：講完撳「停」，可以重播自己把聲，再打字輸入你講咗嘅韓文嚟評分。想自動識別評分，請用 Safari 開啟。";
-    render();
-    capStartUiClock(cap);
-  });
 }
 function capStart(cap) {
   cap.session++;
   var session = cap.session;
-  /* 開始新一次之前，先將上一次徹底收尾：abort 舊識別實例、停舊錄音器、
-     釋放晒所有串流同計時器，確保唔會殘留狀態搞到「第一次得、之後唔得」。 */
-  if (cap.recHandle) { var old = cap.recHandle; cap.recHandle = null; try { old.abort(); } catch (e) {} }
+  /* 開始新一次之前，先將上一次徹底收尾，確保唔會殘留狀態搞到「第一次得、之後唔得」 */
   if (cap.audioRec) { var oldRec = cap.audioRec; cap.audioRec = null; try { oldRec.stop(); } catch (e) {} }
   capCleanup(cap);
+  cap.error = ""; cap.notice = ""; cap.playbackUrl = null; cap.audioBlob = null; cap.audioMime = "";
+  cap.result = null; cap.heard = ""; cap.durationSec = 0; cap.transcribing = false; cap.level = 0;
   cap.startedAt = 0;
-  cap.error = ""; cap.notice = ""; cap.interim = ""; cap.playbackUrl = null; cap.delivered = false;
-  cap.result = null; cap.heard = "";
-  cap.stage = "waiting"; cap.mode = "sr"; cap.level = 0; cap.lastSpeechAt = 0;
   /* 先停晒範讀 TTS，唔好等佢佔住音訊通道影響收音 */
   if ("speechSynthesis" in window) { try { window.speechSynthesis.cancel(); } catch (e) {} }
-  var canRecognise = recognitionSupported();
-  if (!canRecognise && !recorderSupported()) {
-    cap.error = "呢個瀏覽器冇語音識別又冇錄音功能。請用 iPhone Safari 開啟本頁（見下面教學），或者直接打字輸入。";
+  if (!recorderSupported()) {
+    cap.error = "呢個瀏覽器唔支援錄音（MediaRecorder）。請用 iPhone Safari 開啟本頁，或者直接打字輸入評分。";
     cap.showType = true; render(); return;
   }
-  if (!canRecognise) { cap.recording = true; render(); capStartUiClock(cap); startRecorderMode(cap, session); return; }
-  /* 權限已知 granted：喺用戶手勢事件入面同步 start，唔隔 async（iOS 要求） */
-  if (micPermState === "granted") { beginRecognition(cap, session); return; }
-  if (micPermState === "denied") {
-    cap.error = voiceErrorText("not-allowed"); cap.showType = true; render(); return;
-  }
-  /* 第一次：先試咪攞權限，一攞到即刻釋放晒條串流，等 400ms 先 start 識別，
-     「試咪」同「正式識別」完全分時段，唔會爭咪。 */
   cap.recording = true;
   render();
-  capStartUiClock(cap);
-  probeAndRelease().then(function (status) {
-    if (cap.session !== session) return;
-    if (status === "denied") {
-      cap.recording = false;
+  probeMicrophone().then(function (probe) {
+    if (cap.session !== session || !cap.recording) { stopStream(probe.stream); return; }
+    if (probe.status === "denied") {
+      cap.recording = false; capCleanup(cap);
       cap.error = voiceErrorText("not-allowed"); cap.showType = true; render(); return;
     }
-    if (status === "unavailable") {
-      cap.recording = false;
-      cap.error = "開唔到咪高峰。請用 Safari 開啟本頁，或者用打字輸入。";
+    if (!probe.stream) {
+      cap.recording = false; capCleanup(cap);
+      cap.error = voiceErrorText("unavailable"); cap.showType = true; render(); return;
+    }
+    cap.stream = probe.stream;
+    cap.meterOff = createLevelMeter(probe.stream, function (lv) { cap.level = lv; });
+    try {
+      cap.audioRec = startAudioRecorder(probe.stream);
+    } catch (e) {
+      cap.recording = false; capCleanup(cap);
+      cap.error = "錄音器開唔到：" + (e && e.message ? e.message : String(e));
       cap.showType = true; render(); return;
     }
-    setTimeout(function () { if (cap.session === session && cap.recording) beginRecognition(cap, session); }, 400);
+    cap.startedAt = Date.now();
+    render();
+    capStartUiClock(cap);
   });
 }
 function capStop(cap) {
-  if (cap.audioRec) {
-    var ar = cap.audioRec; cap.audioRec = null;
-    ar.stop().then(function (url) {
-      cap.recording = false; capCleanup(cap);
-      if (url) { cap.playbackUrl = url; cap.showType = true; }
-      render();
-    });
+  if (!cap.recording) return;
+  var session = cap.session;
+  var elapsed = cap.startedAt ? Math.max(1, Math.round((Date.now() - cap.startedAt) / 1000)) : 0;
+  var ar = cap.audioRec; cap.audioRec = null;
+  if (cap.meterOff) { cap.meterOff(); cap.meterOff = null; }
+  stopStream(cap.stream); cap.stream = null;
+  if (cap.uiTimer) { clearInterval(cap.uiTimer); cap.uiTimer = null; }
+  cap.recording = false;
+  cap.level = 0;
+  if (!ar) { render(); return; }
+  ar.stop().then(function (res) {
+    if (cap.session !== session) return;
+    if (!res || !res.blob) {
+      cap.error = "錄音失敗，冇錄到任何聲音檔。請再試一次，或者用打字輸入評分。";
+      cap.showType = true; render(); return;
+    }
+    cap.playbackUrl = res.url;
+    cap.audioBlob = res.blob;
+    cap.audioMime = res.mimeType;
+    cap.durationSec = elapsed;
+    capTranscribe(cap);
+  });
+}
+/* 將頭先段錄音上傳去雲端識別再評分。未設定 key 照出提示，唔會鎖死功能。 */
+function capTranscribe(cap) {
+  if (!cap.audioBlob || cap.transcribing) return;
+  if (!sttConfigured()) {
+    cap.notice = "未設定雲端識別，去『我的』貼上免費 Groq API key 先可以自動評分。而家可以先重播上面段錄音聽返自己把聲，或者打字輸入你講咗嘅韓文嚟評分。";
+    cap.showType = true;
+    render();
     return;
   }
-  if (cap.recHandle) { cap.recHandle.stop(); return; }
-  /* 識別未正式開始（等緊權限／等緊延遲 start）：取消今次 session 嘅待辦啟動 */
-  cap.session++;
-  cap.recording = false; capCleanup(cap); render();
+  var session = cap.session;
+  cap.transcribing = true;
+  cap.error = ""; cap.notice = "";
+  render();
+  transcribeAudio(cap.audioBlob, cap.audioMime).then(function (text) {
+    if (cap.session !== session) return;
+    cap.transcribing = false;
+    if (!text) {
+      cap.error = sttProvider().name + " 識別完成但回傳空白文字 — 可能段錄音太靜或者冇講到嘢。重播聽下段錄音，唔啱就再錄過，或者打字輸入。";
+      cap.showType = true; render(); return;
+    }
+    capEvaluate(cap, text);
+  }).catch(function (err) {
+    if (cap.session !== session) return;
+    cap.transcribing = false;
+    cap.error = err && err.message ? err.message : String(err);
+    cap.showType = true;
+    render();
+  });
 }
 function voicePracticeHtml(cap, micLabel) {
+  var prov = sttProvider();
+  var micText = cap.transcribing ? "雲端識別中…" : cap.recording ? "完成 — 撳嚟停同識別" : micLabel;
   var h = '<div><div style="display:flex;align-items:center;gap:8px">' +
-    '<button type="button" class="mic-btn' + (cap.recording ? " rec" : "") + '" data-act="vp-mic" data-key="' + cap.key + '" aria-label="' + (cap.recording ? "停止錄音" : "開始錄音練習") + '">' +
-    ic("mic", 19, "#fff") + '<span data-mic-label="' + cap.key + '">' + (cap.recording ? "錄音中 — 撳嚟停" : micLabel) + "</span></button>" +
+    '<button type="button" class="mic-btn' + (cap.recording ? " rec" : "") + '" data-act="vp-mic" data-key="' + cap.key + '"' + (cap.transcribing ? " disabled" : "") + ' aria-label="' + (cap.recording ? "完成錄音並識別" : "開始錄音練習") + '">' +
+    ic("mic", 19, "#fff") + "<span>" + micText + "</span></button>" +
     '<button type="button" class="kbd-btn" data-act="vp-type-toggle" data-key="' + cap.key + '" aria-label="切換打字輸入">' + ic("keyboard", 18, "#edf1ff") + "</button></div>";
   if (cap.recording) {
     var elapsed = cap.startedAt ? Math.max(0, Math.floor((Date.now() - cap.startedAt) / 1000)) : 0;
     var eqBars = "";
-    for (var bi = 0; bi < 5; bi++) eqBars += '<span style="height:' + cap.eqHeights[bi] + '%"></span>';
-    var liveCls = cap.interim ? "rec-live" : "rec-live waiting";
-    var liveText = cap.interim ? "你講緊：" + esc(cap.interim)
-      : cap.mode === "recorder" ? "等緊你出聲…（呢個瀏覽器冇即時識別，出聲後睇均衡器有冇郁）"
-      : "等緊你出聲…";
+    for (var bi = 0; bi < cap.eqHeights.length; bi++) eqBars += '<span style="height:' + cap.eqHeights[bi] + '%"></span>';
     h += '<div class="rec-panel" role="status" aria-label="錄音狀態面板">' +
       '<div class="rec-head"><span class="rec-dot" aria-hidden="true"></span>' +
       '<span class="rec-title">錄音中</span>' +
       '<span class="rec-timer" data-timer="' + cap.key + '">' + fmtElapsed(elapsed) + '</span></div>' +
-      '<p class="' + liveCls + '" data-interim="' + cap.key + '">' + liveText + '</p>' +
+      '<p class="rec-live waiting">真錄音中 — 講完撳上面「完成」掣，段錄音會上傳去雲端識別再評分（唔係即時出字）。</p>' +
       '<p class="rec-stage" data-meter-state="' + cap.key + '" style="color:' + stageColor(cap) + '">' + esc(stageText(cap)) + '</p>' +
       '<div class="eq-row"><div class="eq" data-eq="' + cap.key + '" aria-hidden="true">' + eqBars + '</div>' +
-      '<span class="eq-note">收音均衡器 — 有聲先會郁，靜就停喺平位</span></div>' +
-      '<p class="rec-note">錄音嗰陣 iPhone 頂部會出紅點、聲音會短暫變成通話模式，係 iOS 開咪嘅正常現象，錄完會自動回復，唔係壞咗。</p>' +
-      '<p style="margin:8px 0 0;font-size:12px" class="dim">講完成句之後停頓少少就會自動評分；想即刻完就撳上面個掣停。</p></div>';
+      '<span class="eq-note">音量格 — 跟你把聲嘅真音量郁，出聲先郁，靜就停</span></div>' +
+      '<p class="rec-note">錄音嗰陣 iPhone 頂部會出紅點、聲音會短暫變成通話模式，係 iOS 開咪嘅正常現象，錄完會自動回復，唔係壞咗。</p></div>';
   }
-  if (!recognitionSupported()) {
-    h += '<p class="warn-text">呢個瀏覽器冇語音識別：可以用錄音模式重播自己把聲，再打字評分；想自動識別，請用 Safari 開啟本頁。</p>';
+  if (cap.transcribing) {
+    h += '<div class="rec-panel" role="status" aria-label="雲端識別狀態" style="background:rgba(56,189,248,.10);border-color:rgba(56,189,248,.55)">' +
+      '<div class="rec-head"><span class="rec-dot" style="background:#38bdf8;box-shadow:0 0 0 4px rgba(56,189,248,.25)" aria-hidden="true"></span>' +
+      '<span class="rec-title">雲端識別中…</span></div>' +
+      '<p style="margin:10px 0 0;font-size:14px;line-height:1.6" class="dim">正在將你段錄音上傳去 ' + esc(prov.name) + "（" + esc(prov.model) + "）轉成韓文文字，請稍等幾秒，唔好離開呢頁。</p></div>";
+  }
+  if (!sttConfigured() && !cap.recording && !cap.transcribing) {
+    h += '<p class="warn-text">未設定雲端識別：錄音、音量格、重播、計時都照樣用到，但自動評分要先去「我的」→「雲端語音識別設定」貼上 API key（Groq 有免費額度）。亦可以直接打字輸入評分。</p>' +
+      '<button type="button" class="ghost-btn" style="margin-top:8px;display:inline-flex;height:40px;align-items:center;border-radius:999px;padding:0 16px;font-weight:700;font-size:14px" data-act="go-my">去「我的」設定雲端識別</button>';
   }
   if (cap.notice) h += '<p class="notice-text">' + esc(cap.notice) + "</p>";
   if (cap.error) h += '<p class="err-text" role="alert">' + esc(cap.error) + "</p>";
-  if (cap.playbackUrl) {
-    h += '<div style="margin-top:8px"><p style="margin:0 0 4px;font-size:12px" class="dim">你頭先嘅錄音（撳嚟重播）：</p>' +
+  if (cap.playbackUrl && !cap.recording) {
+    h += '<div style="margin-top:8px"><p style="margin:0 0 4px;font-size:12px" class="dim">你頭先嘅錄音（撳嚟重播，聽返自己有冇真係錄到聲）：</p>' +
       '<audio controls src="' + cap.playbackUrl + '" aria-label="你嘅錄音重播"></audio></div>';
+    if (cap.audioBlob && !cap.result && sttConfigured() && !cap.transcribing) {
+      h += '<button type="button" class="ghost-btn" style="margin-top:8px;display:inline-flex;height:40px;align-items:center;border-radius:999px;padding:0 16px;font-weight:700;font-size:14px" data-act="vp-transcribe" data-key="' + cap.key + '">重新上傳呢段錄音去識別</button>';
+    }
   }
   if (cap.showType) {
     h += '<form class="type-form" data-form="vp-type" data-key="' + cap.key + '">' +
@@ -1781,7 +1696,7 @@ function deckView(id) {
 function labView() {
   var h = '<div class="page-head">' + backBtn("learn-menu", "返去學習中心") +
     '<h2 class="page-title font-display">發音實驗室 <span class="ko">발음 연구소</span></h2>' +
-    '<p style="margin:4px 0 0;font-size:14px;line-height:1.7" class="dim">先聽範讀（標準首爾讀音），再撳咪講一次：系統會將識別結果同目標句逐音節比對評分。' +
+    '<p style="margin:4px 0 0;font-size:14px;line-height:1.7" class="dim">先聽範讀（標準首爾讀音），再撳咪錄低你讀嗰句，錄音會上傳去雲端識別（要先喺「我的」設定 API key），再同目標句逐音節比對評分。' +
     (ttsSupported() ? "" : " 呢個瀏覽器唔支援朗讀，範讀按鈕可能冇聲。") + '</p><div style="margin-top:12px" class="stack">';
   LAB_SENTENCES.forEach(function (s, i) {
     var hits = S.scores.filter(function (x) { return x.target === s.ko; });
@@ -1872,7 +1787,7 @@ function speakMenuView() {
   });
   h += "</div>" +
     '<div class="glass" style="margin-top:16px;padding:16px"><p style="margin:0;font-size:14px;font-weight:700">評分方法</p>' +
-    '<p style="margin:4px 0 0;font-size:14px;line-height:1.7" class="dim">綜合分 = 發音相似度（同參考答案逐音節比對）× 70% + 內容關鍵字 × 30%。答完每句即刻有中文回饋，指出漏咗邊啲關鍵字。語音識別用裝置瀏覽器嘅 ko-KR 引擎；iPhone 請用 Safari 開啟或主畫面 App 模式，App 內置瀏覽器好易收唔到聲。</p></div></div>';
+    '<p style="margin:4px 0 0;font-size:14px;line-height:1.7" class="dim">綜合分 = 發音相似度（同參考答案逐音節比對）× 70% + 內容關鍵字 × 30%。答完每句即刻有中文回饋，指出漏咗邊啲關鍵字。你嘅回答會先真錄音，再上傳去你喺「我的」設定嘅雲端語音識別（Groq／OpenAI Whisper）轉成韓文文字嚟評分，唔再靠瀏覽器內置識別。</p></div></div>';
   return h;
 }
 
@@ -2000,6 +1915,7 @@ function statsView() {
 /* ------------------------------------------------------------------ 我的 */
 function myView() {
   var p = progress();
+  var prov = sttProvider();
   var h = '<div class="page-head"><h2 class="page-title font-display">我的 <span class="ko">마이</span></h2>' +
     '<div class="glass" style="margin-top:12px;display:flex;align-items:center;gap:14px;padding:16px">' +
     '<div style="position:relative;flex-shrink:0"><div style="display:flex;height:56px;width:56px;align-items:center;justify-content:center;border-radius:999px;background:conic-gradient(from 210deg,#7c5cff,#38bdf8,#7c5cff);padding:2px">' +
@@ -2012,12 +1928,34 @@ function myView() {
     h += '<button type="button" class="goal-btn' + (p.dailyGoal === g ? " on" : "") + '" data-act="set-goal" data-g="' + g + '" aria-label="每日目標 ' + g + ' XP" aria-pressed="' + (p.dailyGoal === g) + '">' + g + "</button>";
   });
   h += "</div>" + sectionTitle("用 Safari 開啟（Web App）") + installGuide() +
-    sectionTitle("裝置語音支援") +
+        sectionTitle("雲端語音識別設定") +
+    '<div class="glass" style="padding:16px;font-size:14px;line-height:1.7">' +
+    '<p style="margin:0">新架構：錄音係裝置真錄音（MediaRecorder），錄完撳「完成」，段錄音會上傳去你揀嘅雲端 Whisper 服務轉成韓文文字再評分，唔再靠 iPhone 瀏覽器內置識別。</p>' +
+    '<p style="margin:10px 0 0;font-weight:700">供應商</p>' +
+    '<div class="seg" role="group" aria-label="揀雲端語音識別供應商">' +
+    '<button type="button" class="' + (sttSettings.provider === "groq" ? "on" : "") + '" data-act="stt-provider" data-p="groq" aria-pressed="' + (sttSettings.provider === "groq") + '">Groq（免費額度）</button>' +
+    '<button type="button" class="' + (sttSettings.provider === "openai" ? "on" : "") + '" data-act="stt-provider" data-p="openai" aria-pressed="' + (sttSettings.provider === "openai") + '">OpenAI</button></div>' +
+    '<p style="margin:8px 0 0" class="dim">模型：' + esc(prov.model) + '<br/>Endpoint：' + esc(prov.endpoint) + '</p>' +
+    '<form data-form="stt-settings" style="margin-top:12px">' +
+    '<label for="stt-key-input" style="display:block;font-weight:700;margin-bottom:6px">API key</label>' +
+    '<input id="stt-key-input" class="key-input" name="sttkey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="貼上你嘅 API key…" value="' + esc(sttSettings.apiKey) + '" />' +
+    '<div style="display:flex;gap:8px;margin-top:10px">' +
+    '<button type="submit" class="btn-grad" style="height:44px;flex:1;border-radius:999px;font-weight:700">儲存設定</button>' +
+    '<button type="button" class="ghost-btn" style="height:44px;flex:1;border-radius:999px;font-weight:700" data-act="stt-test"' + (sttTestState.testing ? " disabled" : "") + '>' + (sttTestState.testing ? "測試中…" : "測試連接") + '</button></div></form>' +
+    (sttTestState.msg ? '<p style="margin:10px 0 0;font-size:13px;line-height:1.6;word-break:break-word;color:' + (sttTestState.ok ? "#a7f3d0" : "#fda4af") + '" role="status">' + esc(sttTestState.msg) + "</p>" : "") +
+    '<p style="margin:10px 0 0" class="dim">API key 只會存喺你呢部裝置嘅瀏覽器（localStorage），唔會寫入程式碼，亦唔會傳去識別供應商以外嘅任何地方。錄音檔只會喺你撳「完成」嗰陣，傳去你揀嘅供應商做識別。</p>' +
+    '<p style="margin:12px 0 0;font-weight:700">點攞免費 Groq API key：</p>' +
+    '<ol style="margin:6px 0 0;padding-left:20px;line-height:1.7">' +
+    '<li>開 <a href="https://console.groq.com/keys" target="_blank" rel="noopener" style="color:#7dd3fc">console.groq.com</a> 註冊／登入</li>' +
+    '<li>左邊選單揀「API Keys」，撳「Create API Key」</li>' +
+    '<li>複製條 key，返嚟上面貼上，撳「儲存設定」，再撳「測試連接」驗證</li></ol></div>' +
+    sectionTitle("裝置支援") +
     '<div class="glass" style="padding:16px;font-size:14px" class="stack-sm">' +
-    "<p style=\"margin:0 0 6px\">韓文朗讀（TTS）：" + (ttsSupported() ? "支援 ✓" : "唔支援") + "</p>" +
-    "<p style=\"margin:0 0 6px\">語音識別（評分）：" + (recognitionSupported() ? "支援 ✓（ko-KR）" : "呢個瀏覽器唔支援 — 練習會用錄音＋打字後備；請用 Safari 開啟本頁先有自動識別") + "</p>" +
-    "<p style=\"margin:0\">開啟方式：" + (isStandalone() ? "主畫面 App 模式 ✓（最穩定）" : "瀏覽器入面（建議加入主畫面）") + "</p></div>" +
-    sectionTitle("教材標準") +
+    "<p style=\"margin:0 0 6px\">韓文朗讀（TTS 範讀）：" + (ttsSupported() ? "支援 ✓" : "唔支援") + "</p>" +
+    "<p style=\"margin:0 0 6px\">錄音：" + (recorderSupported() ? "支援 ✓（MediaRecorder 真錄音）" : "呢個瀏覽器唔支援錄音 — 請用 Safari 開啟本頁，或者用打字輸入評分") + "</p>" +
+    "<p style=\"margin:0 0 6px\">雲端識別：" + (sttConfigured() ? "已設定 ✓（" + esc(prov.name) + " · " + esc(prov.model) + "）" : "未設定 API key — 去上面「雲端語音識別設定」貼上 key 先可以自動評分") + "</p>" +
+    "<p style=\"margin:0\">開啟方式：" + (isStandalone() ? "主畫面 App 模式 ✓" : "瀏覽器入面（建議加入主畫面）") + "</p></div>" +
+sectionTitle("教材標準") +
     '<div class="glass" style="padding:16px;font-size:14px;line-height:1.7" class="dim">課程跟國立國語院（국립국어원）標準語同《표준 발음법》、世宗學堂初級課程同 TOPIK I 大綱編排；羅馬拼音用 Revised Romanization of Korean。敬語跟現行教法分三層：합쇼체、해요체、반말 해체，再分主體敬語 -시-、客體敬語同詞彙敬語。</div>' +
     sectionTitle("數據儲存") +
     '<div class="glass" style="padding:16px;font-size:14px;line-height:1.7" class="dim">學習進度儲存在這部裝置的瀏覽器（localStorage），不經任何伺服器；清除瀏覽器資料會一併刪除進度。</div>' +
@@ -2183,7 +2121,7 @@ document.addEventListener("click", function (e) {
     case "dlg-restart": dlg = { scenarioId: ui.scenarioId, turnIdx: 0, msgs: [], started: false, finished: false, lastScore: null }; render(); break;
     case "vp-mic": {
       var cap = vpInstances[el.getAttribute("data-key")];
-      if (!cap) break;
+      if (!cap || cap.transcribing) break;
       if (cap.recording) capStop(cap);
       else { cap.result = null; capStart(cap); }
       break;
@@ -2191,6 +2129,38 @@ document.addEventListener("click", function (e) {
     case "vp-type-toggle": {
       var cap2 = vpInstances[el.getAttribute("data-key")];
       if (cap2) { cap2.showType = !cap2.showType; render(); }
+      break;
+    }
+    case "vp-transcribe": {
+      var cap3 = vpInstances[el.getAttribute("data-key")];
+      if (cap3) capTranscribe(cap3);
+      break;
+    }
+    case "go-my": ui.tab = "my"; render(); scrollTop(); break;
+    case "stt-provider": {
+      var np = el.getAttribute("data-p");
+      if (STT_PROVIDERS[np]) {
+        sttSettings.provider = np;
+        saveSttSettings();
+        sttTestState.msg = ""; sttTestState.ok = null;
+        render();
+      }
+      break;
+    }
+    case "stt-test": {
+      var keyInput = document.querySelector('input[name="sttkey"]');
+      if (keyInput) { sttSettings.apiKey = keyInput.value.trim(); saveSttSettings(); }
+      if (sttTestState.testing) break;
+      sttTestState.testing = true;
+      sttTestState.ok = null;
+      sttTestState.msg = "測試中…正在用你嘅 key 向 " + sttProvider().name + " 查詢模型列表。";
+      render();
+      testSttConnection().then(function (res) {
+        sttTestState.testing = false;
+        sttTestState.ok = res.ok;
+        sttTestState.msg = res.msg;
+        render();
+      });
       break;
     }
     case "set-goal": S.dailyGoal = Number(el.getAttribute("data-g")); saveState(); render(); break;
@@ -2212,6 +2182,15 @@ document.addEventListener("submit", function (e) {
   var kind = form.getAttribute("data-form");
   if (kind === "tutor") {
     askTutor(form.querySelector('input[name="q"]').value);
+  } else if (kind === "stt-settings") {
+    var keyEl = form.querySelector('input[name="sttkey"]');
+    sttSettings.apiKey = keyEl ? keyEl.value.trim() : "";
+    saveSttSettings();
+    sttTestState.ok = sttConfigured();
+    sttTestState.msg = sttConfigured()
+      ? "設定已儲存 ✓ 供應商：" + sttProvider().name + "，模型：" + sttProvider().model + "。撳「測試連接」驗證條 key 用唔用到。"
+      : "已儲存（API key 係空嘅）：未設定 key 時錄音照樣用到，但唔會自動評分。";
+    render();
   } else if (kind === "vp-type") {
     var cap = vpInstances[form.getAttribute("data-key")];
     var input = form.querySelector('input[name="typed"]');
