@@ -4,8 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
-    <meta name="build" content="20261229-0639" />
-    <!-- build:20261229-0639 -->
+    <meta name="build" content="20261229-1321" />
+    <!-- build:20261229-1321 -->
     <meta name="theme-color" content="#070b1e" />
     <!-- Web App (PWA)：Safari「加入主畫面」全螢幕開啟 -->
     <meta name="mobile-web-app-capable" content="yes" />
@@ -966,7 +966,7 @@ function defaultState() {
     totalXp: 0, dailyXp: 0, dailyDate: "", dailyGoal: 45,
     streakDays: 0, lastStudyDate: "", wordsLearned: 0, speakingSeconds: 0,
     completed: [], scores: [], listenTotal: 0, listenToday: 0, listenDate: "", listenRecent: [],
-    vocabStats: {}, vocabRoundNum: 0, cultureRecent: [], cultureSessions: 0
+    vocabStats: {}, vocabRoundNum: 0, lastRoundWords: [], cultureRecent: [], cultureSessions: 0
   };
 }
 var S = defaultState();
@@ -987,6 +987,7 @@ function loadState() {
   if (!Array.isArray(S.listenRecent)) S.listenRecent = [];
   if (!S.vocabStats || typeof S.vocabStats !== "object") S.vocabStats = {};
   if (!Array.isArray(S.cultureRecent)) S.cultureRecent = [];
+  if (!Array.isArray(S.lastRoundWords)) S.lastRoundWords = [];
   if (typeof S.vocabRoundNum !== "number") S.vocabRoundNum = 0;
   if (typeof S.cultureSessions !== "number") S.cultureSessions = 0;
 }
@@ -1435,7 +1436,7 @@ function vocabMenuView() {
   var mc = masteredCount();
   var h = '<div class="page-head">' + backBtn("learn-menu", "返去學習中心") +
     '<h2 class="page-title font-display">生字卡 <span class="ko">어휘</span></h2>' +
-    '<p style="margin:4px 0 0;font-size:14px;line-height:1.7" class="dim">詞彙練習每輪 10 題、即時出題，唔再係固定題目：未學過同答錯過嘅詞優先出，連續答啱 3 次標「已掌握」。</p>' +
+    '<p style="margin:4px 0 0;font-size:14px;line-height:1.7" class="dim">詞彙練習每輪 10 題、即時出題，唔再係固定題目：未學過同答錯過嘅詞優先出，連續答啱 3 次標「已掌握」；上一輪出過嘅詞，下一輪唔會再出。</p>' +
     '<div class="glow-border" style="margin-top:12px;padding:16px">' +
     '<p style="margin:0;font-size:16px;font-weight:800">詞彙練習 · 第 ' + ((S.vocabRoundNum || 0) + 1) + " 輪準備中</p>" +
     '<p style="margin:4px 0 0;font-size:14px" class="dim">題池 ' + poolSize + " 詞 · 已掌握 " + mc + " 詞 · 已完成 " + (S.vocabRoundNum || 0) + " 輪</p>" +
@@ -1476,7 +1477,9 @@ function deckView(id) {
 /* ------------------------------------------------------------------ 詞彙練習（每輪即時出題）
    每輪 10 題：開輪嗰陣即時抽詞＋即時砌題，題型隨機混合，干擾項每次由
    同類別／同詞性隨機抽，答案位置隨機。掌握度存 localStorage（S.vocabStats）：
-   未見過同答錯過嘅詞優先，連續答啱 3 次＝已掌握，大幅減少出現。 */
+   未見過同答錯過嘅詞優先，連續答啱 3 次＝已掌握，大幅減少出現。
+   助詞配搭題只派俾名詞（pos 判斷）；動詞／形容詞改出活用形題（vConjQuestion）。
+   跨輪冷卻：上一輪 10 個詞存 S.lastRoundWords，下一輪抽詞先排除。 */
 function getVocabPool() {
   var out = [], seen = {};
   function push(w, cat, catZh) {
@@ -1523,12 +1526,65 @@ function presOf(ko) {
   for (var j = 0; j < GEN_ADJS.length; j++) if (GEN_ADJS[j].b === ko) return GEN_ADJS[j].pres;
   return EXTRA_PRES[ko] || null;
 }
+/* 過去式對照：GEN_VERBS／GEN_ADJS 未收錄嗰 8 個詞嘅 -았/었어요 形，逐個核實：
+   만들다→만들었어요、일어나다→일어났어요、달리다→달렸어요、웃다→웃었어요、
+   울다→울었어요、아프다→아팠어요、좋아하다→좋아했어요、연습하다→연습했어요。 */
+var EXTRA_PAST = { "만들다": "만들었어요", "일어나다": "일어났어요", "달리다": "달렸어요", "웃다": "웃었어요", "울다": "울었어요", "아프다": "아팠어요", "좋아하다": "좋아했어요", "연습하다": "연습했어요" };
+function pastOf(ko) {
+  for (var i = 0; i < GEN_VERBS.length; i++) if (GEN_VERBS[i].b === ko) return GEN_VERBS[i].past;
+  for (var j = 0; j < GEN_ADJS.length; j++) if (GEN_ADJS[j].b === ko) return GEN_ADJS[j].past;
+  return EXTRA_PAST[ko] || null;
+}
 function vMakeOptions(correctText, distractTexts) {
   var opts = vShuffle([correctText].concat(distractTexts));
   return { options: opts, answer: opts.indexOf(correctText) };
 }
 function vExplain(word, extra) {
   return word.ko + "（" + word.rr + "）＝ " + word.zh + " · " + word.pos + " · " + word.catZh + (extra ? "。" + extra : "");
+}
+/* ------------------------------------------------------------------ 活用形題
+   動詞／形容詞專用（取代助詞題）：俾詞典形，揀啱嘅 해요체 或過去式。
+   正確形全部嚟自 GEN_VERBS／GEN_ADJS／EXTRA_PRES／EXTRA_PAST 逐個核實嘅
+   對照（包括 ㅂ/ㄷ/르/ㅅ/ㅎ 不規則）；干擾項係「陰陽母音揀錯直拼」「冇做
+   縮約／不規則變化嘅直拼」同另一時態嘅正確形，唔夠先用同詞性其他詞嘅
+   同題形補齊。每個干擾項入選前都驗證同正確形唔同，保證恰好一個正確。 */
+function vSyllJung(ch) { var c = ch.charCodeAt(0); if (c < 0xAC00 || c > 0xD7A3) return -1; return Math.floor(((c - 0xAC00) % 588) / 28); }
+function vSyllJong(ch) { var c = ch.charCodeAt(0); if (c < 0xAC00 || c > 0xD7A3) return -1; return (c - 0xAC00) % 28; }
+function vStemBright(ko) {
+  var stem = ko.slice(0, ko.length - 1);
+  if (!stem) return false;
+  var last = stem.charAt(stem.length - 1);
+  var j = vSyllJung(last);
+  if (j === 18) { // 尾母音係 ㅡ：開音節（冇 받침）先睇前一音節；有 받침 或冇前音節當陰性（만들다·듣다·쓰다 系）
+    if (vSyllJong(last) === 0 && stem.length > 1) j = vSyllJung(stem.charAt(stem.length - 2)); // 例：바쁘다→바빠요、아프다→아파요
+    else return false;
+  }
+  return j === 0 || j === 2 || j === 8 || j === 9 || j === 10 || j === 11 || j === 12; // ㅏ ㅑ ㅗ ㅘ ㅙ ㅚ ㅛ
+}
+function vConjQuestion(word, pool) {
+  var pres = presOf(word.ko), past = pastOf(word.ko);
+  if (!pres || !past) return vBuildQuestion(word, 1, pool);
+  var usePast = Math.random() < 0.5;
+  var correct = usePast ? past : pres;
+  var otherTense = usePast ? pres : past;
+  var stem = word.ko.slice(0, word.ko.length - 1);
+  var bright = vStemBright(word.ko);
+  var cand = usePast
+    ? [stem + (bright ? "었어요" : "았어요"), stem + (bright ? "았어요" : "었어요"), otherTense]
+    : [stem + (bright ? "어요" : "아요"), stem + (bright ? "아요" : "어요"), otherTense];
+  var distracts = [], used = {};
+  used[correct] = true;
+  cand.forEach(function (c) { if (c && !used[c] && distracts.length < 3) { used[c] = true; distracts.push(c); } });
+  if (distracts.length < 3) {
+    var others = vShuffle(pool.filter(function (w) { return w.ko !== word.ko && w.pos === word.pos; }));
+    for (var i = 0; i < others.length && distracts.length < 3; i++) {
+      var f = usePast ? pastOf(others[i].ko) : presOf(others[i].ko);
+      if (f && !used[f]) { used[f] = true; distracts.push(f); }
+    }
+  }
+  var m = vMakeOptions(correct, distracts);
+  var tenseLabel = usePast ? "過去式 -았/었어요" : "해요체（現在式）";
+  return { ko: word.ko, type: 6, typeLabel: "活用形 · " + tenseLabel, promptKo: word.ko, promptSub: word.rr + " · " + word.pos + " · " + zhFirst(word.zh), promptZh: "「" + word.ko + "」（" + zhFirst(word.zh) + "）嘅" + tenseLabel + "係邊個？", speakText: word.ko, options: m.options, answer: m.answer, explain: vExplain(word, word.ko + " 嘅" + tenseLabel + "係 " + correct) };
 }
 function vBuildQuestion(word, type, pool) {
   var dis, m;
@@ -1565,7 +1621,9 @@ function vBuildQuestion(word, type, pool) {
     m = vMakeOptions(word.ko, dis.map(function (w) { return w.ko; }));
     return { ko: word.ko, type: 4, typeLabel: "句子填空 · 揀返個詞", promptKo: "이것은 ___입니다.", promptSub: "意思提示：" + zhFirst(word.zh), promptZh: "將啱嘅詞填入句：「呢個係 ___。」", speakText: word.ko, options: m.options, answer: m.answer, explain: vExplain(word, "이것은 " + word.ko + "입니다.（呢個係" + zhFirst(word.zh) + "）") };
   }
-  // type 5：助詞配搭（用收尾音規則計）
+  // type 5：助詞配搭只派俾名詞（用詞庫詞性欄位 pos === "명사" 判斷）；
+  // 動詞／形容詞原形加助詞唔成立（마시다를、일하다는、좋다를），改出活用形題。
+  if (word.pos !== "명사") return vConjQuestion(word, pool);
   var kinds = [
     { id: "obj", label: "受詞助詞 을/를", fn: genObjP, set: ["을", "를", "은", "는"], rule: "受詞助詞：有收尾音用 을，冇收尾音用 를" },
     { id: "topic", label: "話題助詞 은/는", fn: genTopic, set: ["은", "는", "이", "가"], rule: "話題助詞：有收尾音用 은，冇收尾音用 는" },
@@ -1587,7 +1645,13 @@ function genVocabRound() {
     if (s.streak === 1) return 3;
     return 2;
   }
-  var bag = pool.slice(), pickedWords = [];
+  // 跨輪冷卻：上一輪出過嘅 10 個詞（S.lastRoundWords，經 saveState 存入
+  // localStorage）今輪先排除，再按掌握度加權抽；詞池夠大唔會唔夠詞，
+  // 萬一新鮮詞少過 10 個先退返全池，保證每輪出得滿 10 題。
+  var lastWords = {};
+  (S.lastRoundWords || []).forEach(function (ko) { lastWords[ko] = true; });
+  var fresh = pool.filter(function (w) { return !lastWords[w.ko]; });
+  var bag = (fresh.length >= 10 ? fresh : pool).slice(), pickedWords = [];
   while (pickedWords.length < 10 && bag.length) {
     var totalW = 0, i;
     for (i = 0; i < bag.length; i++) totalW += weight(bag[i]);
@@ -1596,6 +1660,8 @@ function genVocabRound() {
     pickedWords.push(bag[idx]);
     bag.splice(idx, 1);
   }
+  S.lastRoundWords = pickedWords.map(function (w) { return w.ko; });
+  saveState();
   var types = vShuffle([1, 2, 3, 4, 5, 1, 2, 3, 4, 5]);
   return pickedWords.map(function (w, i) { return vBuildQuestion(w, types[i % types.length], pool); });
 }
@@ -1610,7 +1676,7 @@ function vocabQuizView() {
   var h = '<div class="page-head">' + backBtn("vocab-menu", "返去詞彙頁") +
     '<h2 class="page-title font-display">詞彙練習 <span class="ko">어휘 연습</span></h2>';
   if (!vocabSt.qs.length) {
-    h += '<p style="margin:4px 0 0;font-size:14px;line-height:1.7" class="dim">每輪 10 題，開輪嗰陣即時抽詞出題：題型隨機混合（睇韓文揀意思、睇中文揀韓文、聽發音、句子填空、助詞配搭），選項每次重新抽，唔會做嚟做去同一套。未學過同答錯過嘅詞會優先出，連續答啱 3 次嘅詞會標「已掌握」並減少出現。</p>' +
+    h += '<p style="margin:4px 0 0;font-size:14px;line-height:1.7" class="dim">每輪 10 題，開輪嗰陣即時抽詞出題：題型隨機混合（睇韓文揀意思、睇中文揀韓文、聽發音、句子填空、名詞助詞配搭／動詞形容詞活用形），選項每次重新抽，唔會做嚟做去同一套。上一輪出過嘅詞，下一輪唔會再出；未學過同答錯過嘅詞會優先出，連續答啱 3 次嘅詞會標「已掌握」並減少出現。</p>' +
       '<div class="glass" style="margin-top:12px;padding:16px;display:flex;gap:12px;text-align:center">' +
       '<div style="flex:1"><p class="font-display" style="margin:0;font-size:24px;font-weight:700">' + poolSize + '</p><p style="margin:0;font-size:12px" class="dim">題池詞數</p></div>' +
       '<div style="flex:1"><p class="font-display" style="margin:0;font-size:24px;font-weight:700">' + mc + '</p><p style="margin:0;font-size:12px" class="dim">已掌握詞</p></div>' +
@@ -1620,7 +1686,7 @@ function vocabQuizView() {
   }
   if (vocabSt.finished) {
     var score = vocabSt.correct;
-    var msg = score >= 9 ? "好勁！呢輪啲詞差唔多入晒腦。" : score >= 6 ? "唔錯，答錯嗰啲下一輪會優先再出嚟俾你操。" : "唔緊要，答錯嘅詞下一輪會優先再出，操多兩輪就會記得。";
+    var msg = score >= 9 ? "好勁！呢輪啲詞差唔多入晒腦。" : score >= 6 ? "唔錯，答錯嗰啲隔一輪會優先再出嚟俾你操。" : "唔緊要，答錯嘅詞隔一輪會優先再出，操多兩輪就會記得。";
     h += '<div class="glow-border" style="margin-top:16px;padding:20px;text-align:center">' +
       '<p style="margin:0;font-size:12px;font-weight:700" class="dim">第 ' + vocabSt.round + " 輪完成</p>" +
       '<p class="font-display" style="margin:6px 0 0;font-size:36px;font-weight:700">' + score + " / " + vocabSt.qs.length + "</p>" +
